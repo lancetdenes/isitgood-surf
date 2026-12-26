@@ -67,16 +67,18 @@ test('browser ESM module (public/js/hours.js) matches the CJS mirror', async () 
 test('process-grib.py forecast_hours() matches the CJS mirror', (t) => {
   const probe = [
     'import importlib.util, json, os, sys',
+    `sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'data', 'scripts'))})`,
     `spec = importlib.util.spec_from_file_location('pg', ${JSON.stringify(path.join(ROOT, 'data', 'scripts', 'process-grib.py'))})`,
     'mod = importlib.util.module_from_spec(spec)',
     'spec.loader.exec_module(mod)',
     'print(json.dumps(mod.forecast_hours()))',
   ].join('\n');
   const res = spawnSync('python3', ['-c', probe], { encoding: 'utf8' });
-  if (res.error || res.status !== 0) {
+  if (res.error?.code === "ENOENT") {
     t.skip(`python3 probe unavailable: ${res.error?.message || res.stderr?.slice(0, 200)}`);
     return;
   }
+  assert.equal(res.status, 0, res.stderr);
   const pyHours = JSON.parse(res.stdout.trim());
   assert.deepEqual(pyHours, [...cjs.FORECAST_HOURS]);
 });

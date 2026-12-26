@@ -18,7 +18,9 @@ Prerequisites:
 import sys
 import os
 import struct
-import glob
+from pathlib import Path
+
+from gfs import BASE_END, forecast_hours, validate
 
 try:
     import numpy as np
@@ -35,27 +37,6 @@ except ImportError:
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.dirname(SCRIPT_DIR)
-
-# ── Forecast-hour layout ──
-# 0–168h @ 3h (GFS core range), then 174–336h @ 6h (extended range,
-# days 7–14): 85 steps total.
-# MIRRORS — keep in sync when changing the hour layout:
-#   public/js/hours.js                     (browser ESM — source of truth)
-#   data/scripts/lib/forecast-hours.js     (CommonJS, pipeline + server)
-#   data/scripts/download-gfs.sh           (seq 0 3 168 / seq 174 6 336)
-# data/scripts/test/forecast-hours.test.js asserts the mirrors agree.
-BASE_END = 168
-BASE_STEP = 3
-EXT_START = 174
-EXT_END = 336
-EXT_STEP = 6
-
-
-def forecast_hours():
-    """All forecast hours: [0, 3, …, 168, 174, 180, …, 336] (85 steps)."""
-    return list(range(0, BASE_END + 1, BASE_STEP)) + \
-           list(range(EXT_START, EXT_END + 1, EXT_STEP))
-
 
 def _derive_scale(arr):
     """Pick an int16 scale that preserves the array's range with headroom.
@@ -167,7 +148,7 @@ def process_gfs_wind(grib_path, out_path):
     return True
 
 
-def process_gfs_wave(grib_path, out_path):
+def process_gfs_wave(grib_path, out_path, *, require_all=True):
     """Process GFS-Wave GRIB2 → binary (height, direction, period)."""
     # Wave GRIB files contain multiple messages (one per variable).
     # Use open_datasets (plural) to get separate datasets per message,
@@ -240,6 +221,9 @@ def process_gfs_wave(grib_path, out_path):
         print(f"    Warning: No wave height found in {grib_path}")
         return False
 
+    if require_all and (direction is None or period is None):
+        print(f"    Missing wave direction or period in {grib_path}")
+        return False
     if direction is None:
         direction = np.zeros_like(height)
     if period is None:
@@ -295,7 +279,8 @@ def process_gfs_swellpart(grib_path, out_path):
     w_d = find_var(sea_ds, ('wvdir',))            # windsea direction
     w_p = find_var(sea_ds, ('mpww', 'wvper'))     # windsea period
 
-    if p_h is None or p_d is None or p_p is None or w_h is None:
+    if (any(v is None for v in (p_h, p_d, p_p, w_h, w_d, w_p))
+            or any(v.ndim != 3 or v.shape[0] != 3 for v in (p_h, p_d, p_p))):
         print(f"    Warning: partition variables missing in {grib_path}")
         print(f"    ordered-seq vars: {list(part_ds.data_vars)}, surface vars: {list(sea_ds.data_vars)}")
         part_ds.close(); sea_ds.close()
@@ -311,19 +296,9 @@ def process_gfs_swellpart(grib_path, out_path):
         return np.nan_to_num(data, nan=0.0)
 
     arrays = []
-    n_seq = p_h.values.shape[0] if p_h.values.ndim == 3 else 1
     for k in range(3):
-        if k < n_seq:
-            arrays.extend([plane(p_h, k), plane(p_d, k), plane(p_p, k)])
-        else:
-            zero = np.zeros((len(lats), len(lons)), dtype=np.float32)
-            arrays.extend([zero, zero, zero])
-    zero = np.zeros((len(lats), len(lons)), dtype=np.float32)
-    arrays.extend([
-        plane(w_h),
-        plane(w_d) if w_d is not None else zero,
-        plane(w_p) if w_p is not None else zero,
-    ])
+        arrays.extend([plane(p_h, k), plane(p_d, k), plane(p_p, k)])
+    arrays.extend([plane(w_h), plane(w_d), plane(w_p)])
 
     ny, nx = arrays[0].shape
     la1 = float(lats[0])
@@ -568,25 +543,13 @@ def main():
         print(f"  f{fhrp}:")
 
         if model == 'gfs':
-            wind_grib = os.path.join(grib_dir, f"gfs_wind_f{fhrp}.grib2")
-            wave_grib = os.path.join(grib_dir, f"gfs_wave_f{fhrp}.grib2")
-
-            if os.path.exists(wind_grib):
-                process_gfs_wind(wind_grib, os.path.join(out_dir, f"wind_f{fhrp}.bin"))
-            else:
-                print(f"    Skipping wind (no GRIB file)")
-
-            if os.path.exists(wave_grib):
-                process_gfs_wave(wave_grib, os.path.join(out_dir, f"swell_f{fhrp}.bin"))
-            else:
-                print(f"    Skipping swell (no GRIB file)")
-
-            # Partitioned swell — separate file so the combined swell layer's
-            # payload doesn't grow. Only downloaded for 0-168h (see
-            # download-gfs.sh); silently absent for extended hours.
-            part_grib = os.path.join(grib_dir, f"gfs_swellpart_f{fhrp}.grib2")
-            if os.path.exists(part_grib):
-                process_gfs_swellpart(part_grib, os.path.join(out_dir, f"swellpart_f{fhrp}.bin"))
+            fields = [("wind", "wind", process_gfs_wind), ("wave", "swell", process_gfs_wave)]
+            if fhr <= BASE_END:
+                fields.append(("swellpart", "swellpart", process_gfs_swellpart))
+            for src, dst, convert in fields:
+                grib = os.path.join(grib_dir, f"gfs_{src}_f{fhrp}.grib2")
+                if not os.path.isfile(grib) or not convert(grib, os.path.join(out_dir, f"{dst}_f{fhrp}.bin")):
+                    sys.exit(f"Missing or unreadable GFS input: {grib}")
 
         elif model == 'ecmwf':
             atmo_grib = os.path.join(grib_dir, f"ecmwf_atmo_f{fhrp}.grib2")
@@ -598,7 +561,7 @@ def main():
                 print(f"    Skipping wind (no GRIB file)")
 
             if os.path.exists(wave_grib):
-                process_gfs_wave(wave_grib, os.path.join(out_dir, f"swell_f{fhrp}.bin"))
+                process_gfs_wave(wave_grib, os.path.join(out_dir, f"swell_f{fhrp}.bin"), require_all=False)
             else:
                 print(f"    Skipping swell (no GRIB file)")
 
@@ -609,8 +572,12 @@ def main():
     # non-uniform 3h/6h spacing, so old clients keep decoding correctly.
     print()
     print(f"━━━ Building point cube ━━━")
-    cube_hours = forecast_hours()  # 85 hours — full timeline horizon
-    build_cube(out_dir, os.path.join(out_dir, 'points.bin'), cube_hours)
+    built = build_cube(out_dir, os.path.join(out_dir, 'points.bin'), hours)
+    if model == 'gfs':
+        if not built:
+            sys.exit("Could not build GFS point forecast")
+        validate(Path(out_dir))
+        print(f"Validated {len(hours)} wind and swell hours, all partitions and points.bin")
 
     print()
     print(f"━━━ Done! Processed data in: {out_dir} ━━━")

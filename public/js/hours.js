@@ -11,8 +11,7 @@
  *
  * MIRRORS — keep in sync when changing the hour layout:
  *   data/scripts/lib/forecast-hours.js  (CommonJS, pipeline + server)
- *   data/scripts/process-grib.py        (forecast_hours())
- *   data/scripts/download-gfs.sh        (seq 0 3 168 / seq 174 6 336)
+ *   data/scripts/gfs.py                 (downloader and processor)
  * data/scripts/test/forecast-hours.test.js asserts the mirrors agree.
  */
 

@@ -1,211 +1,69 @@
 name: Update GFS forecast
 
-# NOAA publishes GFS runs at 00/06/12/18 UTC and they're usable ~5h later,
-# so we fire 15 min after that window opens. Manual trigger is always available.
+# 5h15m after each 00/06/12/18 UTC cycle. Select the cycle at execution
+# time because GitHub can delay a scheduled start by several hours.
 on:
   schedule:
-    - cron: '15 5,11,17,23 * * *'
+    - cron: '15 5 * * *'
+    - cron: '15 11,17,23 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: update-gfs
   cancel-in-progress: false
 
 jobs:
+  # Public repositories can lose their schedule after 60 days without
+  # commits. Refresh only this enabled workflow, with no checkout or secrets.
+  refresh-schedule:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '15 5 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Renew forecast schedule when enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/update-gfs.yml"
+          state=$(gh api "$workflow" --jq .state)
+          if [[ "$state" == active ]]; then
+            gh api --method PUT "$workflow/enable"
+          fi
+
   update:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Secrets are lifted to job-level env so `if:` conditions below can check
-    # whether they exist (GitHub blocks `secrets.*` references in `if:`).
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: auto
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install system deps
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check forecast pipeline
+        run: |
+          python3 -m unittest discover -s data/scripts/test -p 'test_*.py'
+          node --test data/scripts/test/{forecast-hours,publication}.test.js
+      - name: Install GRIB dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libeccodes-dev
-
-      - name: Install Python deps
-        run: |
-          python3 -m pip install --upgrade pip
-          pip install -r data/scripts/requirements.txt
-
-      - name: Download GFS GRIBs
+          python3 -m pip install -r data/scripts/requirements.txt
+      - name: Download and check GFS GRIBs
+        id: download
         run: bash data/scripts/download-gfs.sh
-
-      - name: Process to downsampled .bin
-        run: python3 data/scripts/process-grib.py gfs
-
-      - name: Capture run id
-        id: run
-        run: |
-          RUN_ID=$(ls -1d data/gfs/*/ | sort -r | head -1 | xargs -n1 basename)
-          FILE_COUNT=$(ls data/gfs/$RUN_ID/*.bin | wc -l)
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Run: $RUN_ID ($FILE_COUNT .bin files)"
-          # Guardrail arithmetic — a complete run is 228 .bin files:
-          #   85 wind_*.bin  (hours 0-168 @3h + 174-336 @6h; public/js/hours.js)
-          # + 85 swell_*.bin (same 85 hours)
-          # + 57 swellpart_*.bin (partitioned swell, core range 0-168h @3h only)
-          # +  1 points.bin  (the 85-hour spot cube)
-          # Threshold 210 tolerates a handful of transient per-hour failures
-          # but fails CI if a whole category goes silently missing:
-          #   no swellpart files      -> 171 (< 210, fails)
-          #   no extended range (56)  -> 172 (< 210, fails)
-          if [ "$FILE_COUNT" -lt 210 ]; then
-            echo "::error::Only $FILE_COUNT files processed; aborting."
-            exit 1
-          fi
-          if [ ! -f "data/gfs/$RUN_ID/points.bin" ]; then
-            echo "::error::points.bin (cube) missing; panel reads depend on it."
-            exit 1
-          fi
-
-      - name: Tarball
-        run: |
-          RUN_ID=${{ steps.run.outputs.run_id }}
-          tar -czf "/tmp/gfs-${RUN_ID}.tar.gz" -C "data/gfs/${RUN_ID}" .
-          ls -lh "/tmp/gfs-${RUN_ID}.tar.gz"
-
-      # ─── Fly.io delivery (skipped once FLY_API_TOKEN is removed) ────────
-      - name: Install flyctl
-        if: ${{ env.FLY_API_TOKEN != '' }}
+      - name: Convert and validate all grids and point forecasts
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        uses: superfly/flyctl-actions/setup-flyctl@master
-
-      - name: Upload tarball to Fly via SSH stdin
-        if: ${{ env.FLY_API_TOKEN != '' }}
+          RUN_ID: ${{ steps.download.outputs.run_id }}
+        run: python3 data/scripts/process-grib.py gfs "$RUN_ID"
+      - name: Publish and verify GFS on R2
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: |
-          RUN_ID=${{ steps.run.outputs.run_id }}
-          flyctl ssh console -a isitgood-surf \
-            -C "sh -c 'mkdir -p /app/data/uploads && cat > /app/data/uploads/gfs-${RUN_ID}.tar.gz'" \
-            < "/tmp/gfs-${RUN_ID}.tar.gz"
-
-      - name: Atomic swap on Fly
-        if: ${{ env.FLY_API_TOKEN != '' }}
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: |
-          RUN_ID=${{ steps.run.outputs.run_id }}
-          flyctl ssh console -a isitgood-surf \
-            -C "bash /app/data/scripts/receive-run.sh gfs-${RUN_ID}.tar.gz ${RUN_ID} gfs"
-
-      - name: Verify Fly is serving new run
-        if: ${{ env.FLY_API_TOKEN != '' }}
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: |
-          RUN_ID=${{ steps.run.outputs.run_id }}
-          for i in $(seq 1 10); do
-            LATEST=$(curl -s https://isitgood-surf.fly.dev/api/latest/gfs | grep -o '"run":"[^"]*"' | cut -d'"' -f4)
-            if [ "$LATEST" = "$RUN_ID" ]; then echo "Fly live: $LATEST"; exit 0; fi
-            echo "Waiting for Fly to show $RUN_ID (currently $LATEST)..."
-            sleep 3
-          done
-          echo "::warning::Fly did not roll over to $RUN_ID in time"
-
-      # ─── Cloudflare R2 delivery (active once R2_* secrets exist) ────────
-      # Step order matters: the tarball uploaded to Fly above contains the raw
-      # per-hour grids. We gzip *after* that so Fly receives bytes its Express
-      # server can serve directly (it uses compression() to gzip on the fly).
-      - name: Gzip per-hour grids for R2
-        if: ${{ env.R2_ACCOUNT_ID != '' }}
-        env:
-          RUN_ID: ${{ steps.run.outputs.run_id }}
-        run: |
-          # Replace each wind_*.bin and swell_*.bin with its gzip-compressed
-          # payload. R2 serves these with `Content-Encoding: gzip` so browsers
-          # decode transparently and the on-the-wire size drops ~3×.
-          # points.bin is excluded: range requests need the stored bytes to
-          # match the offsets the client computed, which gzip at rest breaks.
-          cd "data/gfs/${RUN_ID}"
-          for f in wind_*.bin swell_*.bin swellpart_*.bin; do
-            [ -f "$f" ] || continue
-            gzip -9 -c "$f" > "${f}.tmp.gz"
-            mv "${f}.tmp.gz" "$f"
-          done
-          echo "Gzipped $(ls wind_*.bin swell_*.bin swellpart_*.bin | wc -l) per-hour grid files."
-
-      - name: Upload per-hour grids to R2 (gzip Content-Encoding)
-        if: ${{ env.R2_ACCOUNT_ID != '' }}
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RUN_ID: ${{ steps.download.outputs.run_id }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          RUN_ID: ${{ steps.run.outputs.run_id }}
-        run: |
-          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
-          # Per-hour grids only (excludes points.bin) — tagged gzip-encoded.
-          aws s3 cp --recursive --endpoint-url "$ENDPOINT" \
-            --exclude "*" --include "wind_*.bin" --include "swell_*.bin" --include "swellpart_*.bin" \
-            --cache-control "public, max-age=31536000, immutable" \
-            --content-type "application/octet-stream" \
-            --content-encoding "gzip" \
-            "data/gfs/${RUN_ID}/" "s3://${R2_BUCKET}/data/gfs/${RUN_ID}/"
-
-      - name: Upload point cube to R2 (raw, no encoding)
-        if: ${{ env.R2_ACCOUNT_ID != '' }}
-        env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          RUN_ID: ${{ steps.run.outputs.run_id }}
-        run: |
-          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
-          # Cube is range-requested; stored byte offsets must equal requested
-          # offsets, so no Content-Encoding.
-          aws s3 cp --endpoint-url "$ENDPOINT" \
-            --cache-control "public, max-age=31536000, immutable" \
-            --content-type "application/octet-stream" \
-            "data/gfs/${RUN_ID}/points.bin" \
-            "s3://${R2_BUCKET}/data/gfs/${RUN_ID}/points.bin"
-
-      - name: Flip R2 manifest
-        if: ${{ env.R2_ACCOUNT_ID != '' }}
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          RUN_ID: ${{ steps.run.outputs.run_id }}
-        run: |
-          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
-          # Clients fetch the manifest on load to discover the latest run.
-          # Short cache-max-age so a new run propagates within a minute.
-          echo "{\"model\":\"gfs\",\"run\":\"${RUN_ID}\",\"path\":\"/data/gfs/${RUN_ID}\"}" > /tmp/manifest-gfs.json
-          aws s3 cp --endpoint-url "$ENDPOINT" \
-            --cache-control "public, max-age=60, s-maxage=60" \
-            --content-type "application/json" \
-            /tmp/manifest-gfs.json "s3://${R2_BUCKET}/manifest-gfs.json"
-
-      - name: Prune old runs from R2
-        if: ${{ env.R2_ACCOUNT_ID != '' }}
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          KEEP_RUN: ${{ steps.run.outputs.run_id }}
-        run: |
-          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
-          # List all run directories, keep the current one + the immediate
-          # previous one (for in-flight sessions), delete everything older.
-          aws s3 ls --endpoint-url "$ENDPOINT" "s3://${R2_BUCKET}/data/gfs/" \
-            | awk '{print $2}' | tr -d '/' | sort -r > /tmp/runs.txt
-          tail -n +3 /tmp/runs.txt | while read -r old; do
-            [ -z "$old" ] && continue
-            echo "Deleting old run: $old"
-            aws s3 rm --recursive --endpoint-url "$ENDPOINT" "s3://${R2_BUCKET}/data/gfs/${old}/"
-          done
+        run: bash data/scripts/publish-gfs.sh "$RUN_ID"
