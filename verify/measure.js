@@ -17,7 +17,7 @@
  *   - time-to-first-grids / first-heatmap after navigation
  *   - network requests+bytes before first heatmap paint
  *   - cold scrub: 20 slider steps immediately after load
- *   - warm scrub: 20 steps after full preload (the Windy steady state)
+ *   - warm scrub: 20 steps revisiting previously displayed hours
  *   - panel scrub: 10 steps with the rating panel open (worst path)
  *   - per-step latency (input event -> heatmap texture updated for that hour)
  *   - long tasks (>50ms main-thread blocks) per phase
@@ -180,17 +180,7 @@ async function scrubPhase(page, hours) {
   for (let h = 3; h <= 60; h += 3) coldHours.push(h);
   const scrubCold = await scrubPhase(page, coldHours);
 
-  // ── Phase 3: warm scrub (after full preload — the Windy steady state) ──
-  await page.waitForFunction(
-    () => {
-      const app = window.__app;
-      if (!app) return false;
-      const n = app._store?.readyCount ? app._store.readyCount() : (app._gridCache?.size ?? 0);
-      // Full 14-day run = 85 wind + 85 swell = 170 grids (was 114 at 7 days).
-      return n >= 170;
-    },
-    null, { timeout: 180000, polling: 200 }
-  ).catch(() => { console.warn('preload never hit 114 entries; continuing'); });
+  // ── Phase 3: revisit the hours we just requested, now in the cache ──
   const warmHours = [];
   for (let h = 60; h >= 3; h -= 3) warmHours.push(h);
   const scrubWarm = await scrubPhase(page, warmHours);

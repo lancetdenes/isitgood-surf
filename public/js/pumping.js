@@ -162,11 +162,13 @@ export function rankNow(spots, windGrid, swellGrid) {
  * @param {Array} spots
  * @param {(h:number)=>Promise<{wind, swell}>} loadHour
  * @param {number[]} hoursRange
- * @returns {Promise<Array<{spot, score, peakHour, metrics}>>} top 100
+ * @param {(completed:number)=>boolean} [onProgress] return false to stop downloads
+ * @returns {Promise<Array|null>} top 100, or null if cancelled
  */
-export async function rankPeak(spots, loadHour, hoursRange) {
+export async function rankPeak(spots, loadHour, hoursRange, onProgress) {
   const peaks = new Map();
-  for (const h of hoursRange) {
+  for (const [index, h] of hoursRange.entries()) {
+    if (onProgress?.(index) === false) return null;
     const { wind, swell } = await loadHour(h);
     if (!wind || !swell) continue;
     for (const spot of spots) {
@@ -244,6 +246,8 @@ export function openPumpingPanel() {
 }
 
 export function closePumpingPanel() {
+  _renderGen++;
+  clearTimeout(_rerankTimer);
   const panel = document.getElementById('pumping-panel');
   const backdrop = document.getElementById('pumping-backdrop');
   if (!panel) return;
@@ -390,7 +394,7 @@ async function renderCurrentMode() {
         return;
       }
       const ranked = rankNow(spots, windGrid, swellGrid);
-      status.textContent = `Top ${ranked.length} ${_currentSource} — right now`;
+      status.textContent = `Top ${ranked.length} ${_currentSource} — ${formatHourLabel(_appRef.hour)}`;
       list.innerHTML = ranked.map((e, i) => rowHtml(e, i + 1)).join('');
       wireRowClicks(list);
     } else if (_currentMode === 'week') {
@@ -433,28 +437,6 @@ async function resolveGfsPath() {
   return _gfsPathPromise;
 }
 
-async function rankPeakProgress(spots, loadHour, hours, onProgress) {
-  const peaks = new Map();
-  for (let i = 0; i < hours.length; i++) {
-    const { wind, swell } = await loadHour(hours[i]);
-    if (wind && swell) {
-      for (const spot of spots) {
-        const m = scoreSpot(spot, wind, swell);
-        if (!m) continue;
-        const prev = peaks.get(spot);
-        if (!prev || m.overall > prev.score) {
-          peaks.set(spot, { spot, score: m.overall, peakHour: hours[i], metrics: m });
-        }
-      }
-    }
-    onProgress(i + 1);
-  }
-  return dedupeByDistance(
-    Array.from(peaks.values()).sort((a, b) => b.score - a.score),
-    DEDUPE_KM
-  );
-}
-
 async function renderPeakMode(mode, spots, gen) {
   const status = document.getElementById('pumping-status');
   const list = document.getElementById('pumping-list');
@@ -489,14 +471,12 @@ async function renderPeakMode(mode, spots, gen) {
   };
 
   status.innerHTML = spinnerHtml(`Computing peak (${mode === 'week' ? '7-day' : '7-14 day'})… 0/${hours.length}`);
-  const results = await rankPeakProgress(spots, loadHour, hours, (n) => {
-    if (!isStale()) status.innerHTML = spinnerHtml(`Computing peak… ${n}/${hours.length}`);
+  const results = await rankPeak(spots, loadHour, hours, (n) => {
+    if (isStale()) return false;
+    status.innerHTML = spinnerHtml(`Computing peak… ${n}/${hours.length}`);
+    return true;
   });
-  if (isStale()) {
-    // Still cache the finished computation for when the user switches back.
-    if (results.length > 0) _peakCache.set(key, results);
-    return;
-  }
+  if (isStale() || !results) return;
 
   if (results.length === 0) {
     status.textContent = mode === 'next'

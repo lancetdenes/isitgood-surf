@@ -1,4 +1,21 @@
-# surf_app V3
+# Is It Good? · Surf forecast
+
+[Live app](https://isitgood-surf.vercel.app) · [GFS workflow](https://github.com/lancetdenes/isitgood-surf/actions/workflows/update-gfs.yml) · [Incident review, recovery and refactor plan](docs/forecast-reliability.md)
+
+Vercel serves the app and API. GitHub Actions transforms NOAA forecasts and
+publishes to Cloudflare R2. The public manifest selects the current cycle.
+
+## Development
+
+Use a recent Node release (22.14+), Python 3, Bash, gzip and jq. From the repo root run
+`npm ci`, then `npm test`. Tests generate demo fixtures on a fresh checkout. Two
+offshore tests use a real local GFS grid and skip if none is available.
+
+Run `npm start` to serve existing local grids or `npm run demo` to regenerate
+demo data and start the app. With the local server running, `npm run test:forecast`
+uses system Chrome to exercise delayed and expired forecasts, small screens,
+swell layers and a spot forecast. It loads the external base map.
+
 
 ## Data sources
 

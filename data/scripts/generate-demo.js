@@ -19,6 +19,12 @@ const { FORECAST_HOURS, BASE_END } = require('./lib/forecast-hours');
 
 const DEMO_DIR = path.join(__dirname, '..', 'demo');
 
+// A fresh checkout needs a local swell fixture for the coastline tests.
+// Preserve existing demo grids, including higher-resolution developer runs.
+if (process.argv.includes('--if-missing') && fs.existsSync(path.join(DEMO_DIR, 'swell_f000.bin'))) {
+  process.exit(0);
+}
+
 // Grid dimensions. Default is a 1° global grid (fast to generate). Set
 // DEMO_RES=hi for a 0.25° grid matching real GFS output (1440×721) — useful
 // for performance testing where decode/render cost depends on grid size.

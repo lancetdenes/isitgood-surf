@@ -478,8 +478,9 @@ function startScheduler() {
   console.log('  [scheduler] Auto-update enabled: GFS every 6h');
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  Is It Good? running at http://0.0.0.0:${PORT}\n`);
+const host = process.env.HOST || '0.0.0.0';
+app.listen(PORT, host, () => {
+  console.log(`\n  Is It Good? running at http://${host}:${PORT}\n`);
 
   // Check for data
   const hasGfs = fs.existsSync(path.join(DATA_DIR, 'gfs')) &&
@@ -496,7 +497,7 @@ app.listen(PORT, '0.0.0.0', () => {
   warmupCache();
 
   // Updates are handled externally by GitHub Actions, which processes GRIBs
-  // on a free runner and uploads the finished .bin files via SSH. To re-enable
+  // on a runner and publishes the finished grids to R2. To enable local
   // in-process scheduling, set ENABLE_SCHEDULER=1.
   if (process.env.ENABLE_SCHEDULER === '1') {
     startScheduler();

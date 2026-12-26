@@ -37,5 +37,6 @@ for grid in wind_f000 swell_f000 swellpart_f168 wind_f336 swell_f336; do
 done
 get "$dir/points.bin" --range 0-63 --max-filesize 64 -o "$work/header"
 grep -Eq '^HTTP/[^ ]+ 206' "$work/headers"
-[[ $(wc -c < "$work/header") -eq 64 && $(head -c4 "$work/header") == SCUB ]]
+[[ $(wc -c < "$work/header") -eq 64 && $(head -c4 "$work/header") == SCUB ]] ||
+  { echo "Invalid points.bin header" >&2; exit 1; }
 echo "Readable spot forecast (HTTP 206)"

@@ -65,6 +65,11 @@
     <div class="status" id="status">Loading...</div>
   </header>
 
+  <div class="forecast-notice" id="forecast-notice" role="status" hidden>
+    <span></span>
+    <button type="button">Refresh</button>
+  </div>
+
   <!-- Timeline bar -->
   <div class="timeline-bar">
     <button class="play-btn" id="play-btn" title="Play/Pause">
@@ -79,12 +84,12 @@
       <!-- Index-based slider over the non-uniform hour list in js/hours.js
            (0-168h @3h then 174-336h @6h). min/max are re-asserted from
            N_STEPS at init in ui.js; 84 = last index of the 85-step list. -->
-      <input type="range" id="hour-slider" min="0" max="84" step="1" value="0">
+      <input type="range" aria-label="Forecast time" id="hour-slider" min="0" max="84" step="1" value="0">
       <div class="timeline-ext-label" id="timeline-ext-label" aria-hidden="true">extended</div>
       <div class="timeline-ticks" id="timeline-ticks"></div>
     </div>
     <div class="hour-display" id="hour-display">
-      <div class="hour-label">Now</div>
+      <div class="hour-label">—</div>
       <div class="hour-date" id="hour-date"></div>
     </div>
   </div>
@@ -122,7 +127,7 @@
       <button class="pumping-close" id="pumping-close" aria-label="Close">&times;</button>
     </div>
     <div class="pumping-tabs" role="tablist">
-      <button class="pumping-tab active" data-mode="now">right now</button>
+      <button class="pumping-tab active" data-mode="now">selected time</button>
       <button class="pumping-tab" data-mode="week">score this week</button>
       <button class="pumping-tab" data-mode="next">score next week</button>
     </div>

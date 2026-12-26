@@ -147,6 +147,36 @@ body {
   white-space: nowrap;
 }
 
+.forecast-notice:not([hidden]) {
+  position: absolute;
+  z-index: 11;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface-solid);
+  color: #fde68a;
+  border: 1px solid #fbbf2455;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-size: 13px;
+  box-shadow: 0 2px 12px #0003;
+}
+
+.forecast-notice button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
 /* ── Timeline bar ── */
 .timeline-bar {
   position: absolute;
@@ -187,6 +217,8 @@ body {
 
 .timeline-track {
   flex: 1;
+  min-width: 0;
+  container-type: inline-size;
   position: relative;
   /* Fraction of the track covered by the reliable 0-168h range.
      Overwritten at init by ui.js from the shared hours module. */
@@ -289,6 +321,16 @@ body {
 /* Extended-range (>168h) labels: dimmer, matching the hatched track. */
 .timeline-ticks .tick-ext {
   opacity: 0.55;
+}
+
+@container (max-width: 385px) {
+  .timeline-ticks span:not(.tick-compact) { display: none; }
+}
+
+@container (max-width: 182px) {
+  .timeline-ticks span:not(.tick-small) { display: none; }
+  .timeline-ticks span.tick-small { display: block; }
+  .timeline-ext-label { display: none; }
 }
 
 .hour-display {
@@ -636,8 +678,7 @@ body {
     min-width: 160px;
   }
 
-  /* Full tick density doesn't fit a phone-width track; majors alone
-     (24h days in the core range, 48h days in the extended range) do. */
+  /* Narrower tracks also reduce major ticks via the container rules. */
   .timeline-ticks .tick-minor {
     display: none;
   }

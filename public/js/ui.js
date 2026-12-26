@@ -82,14 +82,15 @@ export function updateSwellModeUI(app) {
   const sel = document.getElementById('swell-mode-selector');
   if (!sel) return;
   const swellActive = app.layer === 'swell' || app.layer === 'both';
-  sel.style.display = (swellActive && app.partAvailable !== false) ? '' : 'none';
+  sel.style.display = (swellActive && !isExtended(app.hour) && app.partAvailable !== false) ? '' : 'none';
 
   sel.querySelectorAll('.ctrl-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.swellmode === app.swellMode);
   });
 
+  const effectiveMode = isExtended(app.hour) ? 'combined' : app.swellMode;
   const legendTitle = document.querySelector('#swell-legend .legend-title');
-  if (legendTitle) legendTitle.textContent = SWELL_LEGEND_TITLES[app.swellMode] || SWELL_LEGEND_TITLES.combined;
+  if (legendTitle) legendTitle.textContent = SWELL_LEGEND_TITLES[effectiveMode] || SWELL_LEGEND_TITLES.combined;
 }
 
 // ── Timeline ──
@@ -138,7 +139,7 @@ function initTimeline(app) {
   });
 
   async function animateStep() {
-    if (!playing) return;
+    if (!playing || playBtn.disabled) return;
     let idx = parseInt(slider.value) + 1;
     if (idx > N_STEPS - 1) idx = 0;
     slider.value = idx;
@@ -189,6 +190,9 @@ function buildTicks(runTime) {
     const tick = document.createElement('span');
     tick.textContent = text;
     tick.classList.add(cls);
+    // Keep labels spaced along the non-uniform slider on narrow screens.
+    if ([0, 48, 96, 144, 240, 336].includes(h)) tick.classList.add('tick-compact');
+    if ([0, 96, 192, 336].includes(h)) tick.classList.add('tick-small');
     if (isExtended(h)) tick.classList.add('tick-ext');
     const idx = hourToIndex(h);
     if (idx === 0) tick.classList.add('tick-first');
@@ -200,7 +204,7 @@ function buildTicks(runTime) {
   for (let h = 0; h <= BASE_END; h += 12) {
     const d = new Date(now.getTime() + h * 3600000);
     if (h === 0) {
-      addTick(h, 'Now', 'tick-major');
+      addTick(h, runTime ? d.toLocaleDateString('en-US', { weekday: 'short' }) : '—', 'tick-major');
     } else if (h % 24 === 0) {
       addTick(h, d.toLocaleDateString('en-US', { weekday: 'short' }), 'tick-major');
     } else {
@@ -229,7 +233,7 @@ function updateHourDisplay(hour, runTime) {
     dateEl.textContent =
       valid.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + extSuffix;
   } else {
-    label.textContent = hour === 0 ? 'Now' : `+${hour}h`;
+    label.textContent = hour === 0 ? '—' : `+${hour}h`;
     dateEl.textContent = extSuffix ? 'extended' : '';
   }
 }

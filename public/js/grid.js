@@ -271,6 +271,11 @@ export function parseBinary(buffer) {
   const nParams = view.getUint32(28, true);
   const gridSize = header.nx * header.ny;
 
+  if (!gridSize || ![2, 3, 12].includes(nParams) ||
+      buffer.byteLength !== 32 + nParams * (8 + gridSize * 2)) {
+    throw new Error('Invalid SRF2 grid dimensions, parameter count or length');
+  }
+
   // Scale table follows the header.
   const scales = new Array(nParams);
   const scaleTableOffset = 32;
@@ -365,7 +370,7 @@ export function deriveWindseaGrid(partGrid) {
 
 /** Fetch and parse a binary grid file. */
 export async function loadGrid(url) {
-  const resp = await fetch(url);
+  const resp = await fetch(url, { signal: AbortSignal.timeout?.(30000) });
   if (!resp.ok) {
     const err = new Error(`Failed to load ${url}: ${resp.status}`);
     err.status = resp.status; // callers use this to distinguish 404 from transient failures

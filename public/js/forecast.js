@@ -12,7 +12,7 @@
  * See process-grib.py (build_cube) for the writer side and the SCUB format
  * layout it produces.
  */
-import { loadGrid } from './grid.js';
+import { N_STEPS } from './hours.js';
 
 const TO_RAD = Math.PI / 180;
 const TO_DEG = 180 / Math.PI;
@@ -27,7 +27,7 @@ const N_PARAMS = 5;
  * Mean ocean bearing → seaward direction; its perpendicular → coast bearing.
  *
  * Kept on the per-hour swell grid (not the cube) because swell_f000.bin is
- * already in the app's grid cache from initial page load — one "free" read.
+ * shared across all panel clicks for this forecast run.
  */
 export function detectCoastFromGrid(grid, lon, lat) {
   const numSamples = 24;
@@ -72,11 +72,14 @@ const _metaCache = new Map();
 
 async function fetchRange(url, offset, length) {
   const end = offset + length - 1;
-  const resp = await fetch(url, { headers: { Range: `bytes=${offset}-${end}` } });
+  const resp = await fetch(url, { signal: AbortSignal.timeout?.(20000), headers: { Range: `bytes=${offset}-${end}` } });
   // Require a true partial response: an intermediary that ignores Range and
   // answers 200 with the full ~600 MB cube would otherwise be decoded as if
   // its header/hour-table bytes were forecast values.
-  if (resp.status !== 206) throw new Error(`Range fetch ${url} ${offset}-${end}: expected 206, got ${resp.status}`);
+  if (resp.status !== 206) {
+    await resp.body?.cancel();
+    throw new Error(`Range fetch ${url} ${offset}-${end}: expected 206, got ${resp.status}`);
+  }
   const buf = await resp.arrayBuffer();
   if (buf.byteLength !== length) throw new Error(`Range fetch ${url} ${offset}-${end}: expected ${length} bytes, got ${buf.byteLength}`);
   return buf;
@@ -101,10 +104,10 @@ async function loadCubeMeta(cubeUrl) {
     const dy = hv.getFloat32(24, true);
     const nHours = hv.getUint32(28, true);
     const nParams = hv.getUint32(32, true);
-    // version at 36-39, reserved 40-63
-
-    if (nParams !== N_PARAMS) {
-      throw new Error(`Cube nParams=${nParams}, expected ${N_PARAMS}`);
+    const version = hv.getUint32(36, true);
+    if (version !== 1 || nParams !== N_PARAMS || !nHours || nHours > N_STEPS ||
+        nx < 2 || ny < 2 || !(dx > 0 && dy > 0) || ![dx, dy, lo1, la1].every(Number.isFinite)) {
+      throw new Error('Invalid cube header');
     }
 
     const tableSize = nHours * 4 + nParams * 8;
@@ -163,10 +166,8 @@ async function readPointForecast(cubeUrl, lon, lat) {
   const meta = await loadCubeMeta(cubeUrl);
   const { nx, ny, lo1, la1, dx, dy, nHours, scales, hours } = meta;
 
-  let fi = (lon - lo1) / dx;
+  const fi = (((lon - lo1) / dx) % nx + nx) % nx;
   const fj = (la1 - lat) / dy;
-  while (fi < 0) fi += nx;
-  while (fi >= nx) fi -= nx;
   if (fj < 0 || fj >= ny - 1) throw new Error('Point is out of grid latitude range');
 
   const i0 = Math.floor(fi), j0 = Math.floor(fj);
@@ -288,14 +289,10 @@ export async function computeForecast(lat, lon, runPath, cachedLoad) {
   const cubeUrl = `${runPath}/points.bin`;
   const hoursPromise = readPointForecast(cubeUrl, lon, lat);
 
-  // Coast detection uses the f000 swell grid in parallel — it's almost always
-  // already in the app's grid cache, so this adds no extra network work.
+  // Fetch the shared coastal reference in parallel with the small cube reads.
   const coastPromise = (async () => {
     if (!cachedLoad) return null;
-    const load = cachedLoad || (async (url) => {
-      try { return await loadGrid(url); } catch { return null; }
-    });
-    const grid = await load(`${runPath}/swell_f000.bin`).catch(() => null);
+    const grid = await cachedLoad(`${runPath}/swell_f000.bin`).catch(() => null);
     return grid ? detectCoastFromGrid(grid, lon, lat) : null;
   })();
 

@@ -4,13 +4,8 @@
  * This is the data layer behind Windy-feel scrubbing:
  *
  *   - Two cache tiers, both LRU with byte caps:
- *       decoded  Float32 Grids ready to render (default 300 MB — holds a
- *                wide window of hours around the scrub cursor at real
- *                0.25° grid sizes, or several full runs of demo data)
- *       raw      original int16 file bytes (default 1000 MB — holds an
- *                entire real 14-day run: 85 wind + 85 swell steps of the
- *                shared FORECAST_HOURS timeline is ~880 MB), so the whole
- *                timeline stays local even when the decoded tier evicts
+ *       decoded  Float32 grids ready for display
+ *       raw      compact int16 bytes for re-decoding visited hours
  *     A decoded-tier miss that hits the raw tier never touches the network:
  *     urgent requests decode synchronously (~a few ms), background requests
  *     re-decode in the worker.
@@ -32,16 +27,16 @@
 
 import { Grid, parseBinary, loadGrid } from './grid.js';
 
-const DEFAULT_MAX_DECODED_BYTES = 300 * 1024 * 1024;
+const LOW_MEMORY = globalThis.navigator?.deviceMemory <= 4 ||
+  globalThis.matchMedia?.('(pointer: coarse)').matches;
+const DEFAULT_MAX_DECODED_BYTES = (LOW_MEMORY ? 128 : 256) * 1024 * 1024;
 
 // Raw-tier entries larger than this never decode synchronously on the main
 // thread — a 12-param swellpart file is ~25 MB of int16 and costs 40-80 ms
 // to decode, which is exactly the scrub jank the sync path must never cause.
 // Wind (~4 MB) and combined swell (~6 MB) stay comfortably under it.
 const SYNC_DECODE_MAX_BYTES = 16 * 1024 * 1024;
-// Sized to the 85-step (0–336h) timeline: a full real run's wind+swell int16
-// bytes are ~880 MB (was ~590 MB for the old 57-step / 168h horizon).
-const DEFAULT_MAX_RAW_BYTES = 1000 * 1024 * 1024;
+const DEFAULT_MAX_RAW_BYTES = (LOW_MEMORY ? 96 : 256) * 1024 * 1024;
 const TRANSIENT_NEG_TTL_MS = 15 * 1000;
 const PERMANENT_STATUSES = new Set([403, 404, 410]);
 
@@ -157,6 +152,16 @@ export class GridStore {
     return job.promise;
   }
 
+  /** Keep explicit panel loads (0) and visible frames (<0) across jumps. */
+  cancelPrefetch() {
+    this._queue = this._queue.filter(job => {
+      if (job.priority <= 0) return true;
+      this._pending.delete(job.url);
+      job.resolve(null);
+      return false;
+    });
+  }
+
   /** Drop queued work and abort in-flight fetches (e.g. run/model switch). */
   reset() {
     for (const job of this._queue) {
@@ -270,7 +275,7 @@ export class GridStore {
       }
       return;
     }
-    fetch(job.url)
+    fetch(job.url, { signal: AbortSignal.timeout?.(30000) })
       .then(async resp => {
         if (!resp.ok) return finish(null, { status: resp.status });
         const buf = await resp.arrayBuffer();

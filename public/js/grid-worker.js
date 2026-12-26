@@ -61,6 +61,7 @@ self.onmessage = async (e) => {
 
   const ctrl = new AbortController();
   controllers.set(id, ctrl);
+  const timeout = setTimeout(() => ctrl.abort(new Error('Grid download timed out')), 30000);
   try {
     const resp = await fetch(url, { signal: ctrl.signal });
     if (!resp.ok) {
@@ -76,6 +77,7 @@ self.onmessage = async (e) => {
       self.postMessage({ id, ok: false, status: 0, error: String(err) });
     }
   } finally {
+    clearTimeout(timeout);
     controllers.delete(id);
   }
 };

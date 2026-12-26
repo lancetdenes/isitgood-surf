@@ -13,6 +13,7 @@ import { initMap, enhanceMapStyle } from './map.js';
 import { WindRenderer } from './wind.js';
 import { SwellRenderer } from './swell.js';
 import { HeatmapRenderer } from './heatmap.js';
+import { readRun, nearbyHours } from './forecast-run.js';
 import { GridStore } from './grid-store.js';
 import { deriveGroundswellGrid, deriveWindseaGrid } from './grid.js';
 import { initUI, updateLegendVisibility, updateSwellModeUI, setStatus, syncTimeline } from './ui.js';
@@ -96,6 +97,9 @@ class App {
   async _loadLatestRun() {
     setStatus('Finding latest data...');
     invalidatePumpingCache();
+    this._loadSeq++;
+    this.dataPath = null;
+    this.runTime = null;
     this._store.reset(); // drop queued prefetches from a previous run/model
 
     // New run/model: partition availability must be re-probed.
@@ -104,41 +108,86 @@ class App {
 
     const config = window.SURF_CONFIG || {};
     const manifestUrl = config.MANIFEST_URL || `/api/latest/${this.model}`;
-    const dataBase = config.DATA_BASE || '';
+    const request = async () => {
+      const resp = await fetch(manifestUrl, { cache: 'no-store', signal: AbortSignal.timeout?.(12000) });
+      if (!resp.ok) throw new Error(`Forecast manifest HTTP ${resp.status}`);
+      const info = await resp.json();
+      if (config.DATA_BASE && info.model !== this.model) throw new Error('Unexpected forecast model');
+      return info;
+    };
 
+    clearInterval(this._runTimer);
+    this._notice('');
+    this._enableForecast(false);
     try {
-      let resp = await fetch(manifestUrl);
-      if (!resp.ok && !config.MANIFEST_URL) {
-        // Only fall back to demo when on Fly (same-origin manifest).
-        resp = await fetch('/api/latest/demo');
-      }
-      if (!resp.ok) {
-        setStatus('No data — run: npm run demo');
+      const info = await request();
+      const run = readRun(info);
+      if (run.state === 'expired') {
+        this._notice('Forecast expired. Waiting for fresh data.');
+        setStatus('Forecast unavailable');
         return;
       }
-
-      const info = await resp.json();
-      // Prepend the data base so absolute R2 URLs work the same as relative
-      // /data/ paths under Fly. info.path is e.g. "/data/gfs/20260417_12z".
-      this.dataPath = dataBase ? `${dataBase}${info.path}` : info.path;
-
-      if (info.run && info.run !== 'demo') {
-        const m = info.run.match(/(\d{4})(\d{2})(\d{2})_(\d{2})z/);
-        if (m) this.runTime = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:00:00Z`);
-      } else {
-        this.runTime = new Date();
-      }
-
-      // Update timeline ticks with actual day names
-      if (this._onRunTimeReady) this._onRunTimeReady(this.runTime);
-      // Photo markers rendered before runTime resolved need a re-sync
+      this.runTime = run.time;
+      this.hour = run.hour;
+      this.dataPath = (config.DATA_BASE || '') + info.path;
+      this._enableForecast(true);
+      this._onRunTimeReady?.(run.time);
+      this._modelLabel = info.model.toUpperCase();
+      syncTimeline(this.hour, run.time);
       syncMediaHour();
 
+      if (run.state === 'demo') {
+        this._notice('Demo forecast', false);
+      } else {
+        const day = run.time.toUTCString().slice(5, 11);
+        const cycle = run.time.toISOString().slice(11, 13);
+        const delayed = () => this._notice(`Forecast delayed · ${day} ${cycle}Z`);
+        if (run.state === 'delayed') delayed();
+        // Keep the chosen time and spot intact. Let the visitor decide when
+        // to switch to new data rather than silently moving the timeline.
+        this._runTimer = setInterval(async () => {
+          if (document.hidden) return;
+          const state = readRun(info).state;
+          if (state === 'expired') {
+            this._notice('Forecast expired. Refresh for the latest data.');
+            this._enableForecast(false);
+            this.dataPath = null;
+            this._loadSeq++;
+            this._store.reset();
+            this.swellPartGrid = null;
+            this._applyGrids(null, null);
+            clearInterval(this._runTimer);
+            return;
+          }
+          if (state === 'delayed') delayed();
+          try {
+            const next = readRun(await request());
+            if (next.time > run.time) this._notice('A newer forecast is available.');
+          } catch (err) {
+            console.warn('Forecast update check failed', err);
+          }
+        }, 15 * 60 * 1000);
+      }
       await this._loadHour(this.hour);
-      setStatus(`${info.model.toUpperCase()} — ${info.run}`);
     } catch (err) {
       console.error('Failed to load run:', err);
-      setStatus('Error loading data');
+      this._notice('Could not load the forecast. Try again.');
+      setStatus('Forecast unavailable');
+    }
+  }
+
+  _notice(text, refresh = true) {
+    const notice = document.getElementById('forecast-notice');
+    notice.querySelector('span').textContent = text;
+    const button = notice.querySelector('button');
+    button.hidden = !refresh;
+    button.onclick = () => location.reload();
+    notice.hidden = !text;
+  }
+
+  _enableForecast(enabled) {
+    for (const id of ['hour-slider', 'play-btn', 'pumping-btn']) {
+      document.getElementById(id).disabled = !enabled;
     }
   }
 
@@ -190,7 +239,8 @@ class App {
     } else if (swellRes.actualHour !== hour) {
       setStatus(`f${fhr} loaded — swell showing f${String(swellRes.actualHour).padStart(3, '0')} (nearest available)`);
     } else {
-      setStatus(`f${fhr} loaded`);
+      const cycle = this.runTime.toISOString().slice(11, 13);
+      setStatus(`${this._modelLabel} ${cycle}Z · f${fhr}`);
     }
   }
 
@@ -203,8 +253,8 @@ class App {
     // recently requested hour may apply its grids when it resolves.
     const seq = ++this._loadSeq;
 
-    // Re-center the background prefetcher on the new hour.
-    this._schedulePrefetch(hour);
+    // Drop queued speculation before enqueueing the visible frame.
+    this._store.cancelPrefetch();
 
     // Partition grids are only fetched when a partition sub-layer is active —
     // the combined default never pays for the (4×-larger) swellpart file.
@@ -213,7 +263,8 @@ class App {
     const partModeActive = this.swellMode !== 'combined' &&
       (this.layer === 'swell' || this.layer === 'both');
     const needPart = partModeActive && hour <= BASE_END;
-    if (partModeActive && hour > BASE_END) this.swellPartGrid = null;
+    if (!needPart || hour !== this._partHour) this.swellPartGrid = null;
+    this._partHour = hour;
 
     // ── Instant path — serve from the decoded cache, no await. Covers the
     //    known-missing case too (negative cache): status says so honestly. ──
@@ -228,6 +279,8 @@ class App {
       }
       this._applyGrids(cachedWind, swellPeek.grid);
       this._setHourStatus(hour, cachedWind, swellPeek);
+      onHourChanged();
+      this._schedulePrefetch(hour);
       (window.__perfLog ||= []).push({ t: performance.now(), type: 'hour-applied', hour });
       this._kickCoastlineLoad();
       return;
@@ -249,12 +302,14 @@ class App {
     }
 
     try {
-      const [windGrid, swellRes, partGrid] = await Promise.all([
+      const visible = Promise.all([
         this._store.load(this._windUrl(hour), -1),
         this._loadSwellWithFallback(hour),
         needPart ? this._loadPartWithFallback(hour) : Promise.resolve(undefined),
       ]);
 
+      this._schedulePrefetch(hour);
+      const [windGrid, swellRes, partGrid] = await visible;
       if (seq !== this._loadSeq) return;
 
       if (needPart) {
@@ -263,6 +318,7 @@ class App {
       }
       this._applyGrids(windGrid, swellRes.grid);
       this._setHourStatus(hour, windGrid, swellRes);
+      onHourChanged();
       (window.__perfLog ||= []).push({ t: performance.now(), type: 'hour-applied', hour });
       this._kickCoastlineLoad();
     } catch (err) {
@@ -285,34 +341,17 @@ class App {
     else setTimeout(start, 500);
   }
 
-  /**
-   * Enqueue every forecast hour (all 85 steps, 0–336h — the shared
-   * FORECAST_HOURS list, 3h core / 6h extended), prioritized by
-   * timeline-step distance from the current hour (slight forward bias —
-   * play/scrub usually moves forward). The store dedups: already-cached/
-   * pending URLs are a no-op apart from a possible priority bump, so
-   * calling this on every scrub tick is cheap and keeps the pool always
-   * working on the most useful frames.
-   *
-   * Partitioned-swell files are prefetched ONLY while a partition sub-mode
-   * is active, and only a ±4-step window around the cursor: they are ~4×
-   * the size of a combined grid and full-timeline prefetch would both blow
-   * the raw LRU tier and pull ~440 MB/run over the wire. They exist only
-   * for the 0–168h core range.
-   */
   _schedulePrefetch(centerHour) {
-    if (!this.dataPath) return;
     const partActive = this.swellMode !== 'combined' && this.partAvailable !== false &&
       (this.layer === 'swell' || this.layer === 'both');
-    const ci = hourToIndex(centerHour);
-    for (let i = 0; i < FORECAST_HOURS.length; i++) {
-      const h = FORECAST_HOURS[i];
-      const d = i - ci;
-      const priority = d >= 0 ? d : -d + 1;
-      this._store.load(this._windUrl(h), priority);
-      this._store.load(this._swellUrl(h), priority);
-      if (partActive && h <= BASE_END && Math.abs(d) <= 4) {
-        this._store.load(this._partUrl(h), priority);
+    const nearby = nearbyHours(centerHour, navigator.connection);
+    for (const [i, hour] of nearby.entries()) {
+      for (const url of [this._windUrl(hour), this._swellUrl(hour)]) {
+        if (!this._store.has(url)) this._store.load(url, i + 1);
+      }
+      // Each partition grid is ~25 MB. Only look ahead one frame.
+      if (i === 0 && partActive && hour <= BASE_END && !this._store.has(this._partUrl(hour))) {
+        this._store.load(this._partUrl(hour), 1);
       }
     }
   }
@@ -459,7 +498,7 @@ class App {
       // Only settle on false for a definitive 4xx; transient errors keep null
       // so a later layer switch re-probes.
       if (resp.ok) this.partAvailable = true;
-      else if (resp.status >= 400 && resp.status < 500) this.partAvailable = false;
+      else if ([404, 410].includes(resp.status)) this.partAvailable = false;
     } catch (e) { /* network hiccup: stay unknown */ }
     updateSwellModeUI(this);
   }
@@ -515,7 +554,10 @@ class App {
 
   setLayer(layer) {
     this.layer = layer;
-    if (layer === 'swell' || layer === 'both') this._probePartAvailability();
+    if (layer === 'swell' || layer === 'both') {
+      this._probePartAvailability();
+      if (this.swellMode !== 'combined') this._loadHour(this.hour);
+    }
     this._updateVisibility();
   }
 
@@ -537,7 +579,6 @@ class App {
     this._loadHour(hour);
     syncTimeline(hour, this.runTime);
     if (isPanelOpen()) syncPanelHour(hour);
-    onHourChanged();
     syncMediaHour();
   }
 
@@ -547,7 +588,6 @@ class App {
     syncTimeline(hour, this.runTime);
     await this._loadHour(hour);
     if (isPanelOpen()) syncPanelHour(hour);
-    onHourChanged();
     syncMediaHour();
   }
 
@@ -573,13 +613,13 @@ class App {
       const coast = findNearestCoast(lat, lng, this.swellGrid);
       // Start geocode in background (don't block panel opening)
       const geocodePromise = reverseGeocode(lat, lng);
-      // Pass our grid cache loader so the panel's 57-hour forecast reuses
+      // Pass our grid cache loader so the panel forecast reuses
       // already-downloaded grids instead of re-fetching them.
       await openPanel(lat, lng, coast, this.dataPath, this.runTime, this.hour,
                       (url) => this._cachedLoadGrid(url));
       // Update spot name once geocode resolves
       geocodePromise.then(name => { if (name) updatePanelSpotName(name); });
-      setStatus('Surf rating ready');
+      setStatus(isPanelOpen() ? 'Surf rating ready' : 'Rating unavailable');
     } catch (err) {
       console.error('Rating panel error:', err);
       setStatus('Error loading rating');

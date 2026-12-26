@@ -16,6 +16,9 @@
     "build:coast-points": "node data/scripts/build-coast-points.js",
     "build:coast-points:hires": "node data/scripts/build-coast-points-hires.js",
     "fill:named-offshore": "node data/scripts/fill-named-offshore.js",
+    "pretest": "node data/scripts/generate-demo.js --if-missing",
+    "test": "node --test 'api/_lib/test/*.test.mjs' 'data/scripts/test/*.test.js' 'public/js/test/*.test.js' && python3 -m unittest discover -s data/scripts/test -p 'test_*.py'",
+    "test:forecast": "node verify/forecast.js",
     "test:build": "node --test 'data/scripts/test/*.test.js'",
     "test:hires": "node --test 'public/js/test/coastline-hires.test.js' 'public/js/test/coastline-fixtures.test.js'",
     "test:harness": "node test/harness/run.js",
@@ -36,7 +39,7 @@
     "@turf/boolean-point-in-polygon": "^7.3.5",
     "@turf/helpers": "^7.3.5",
     "kdbush": "^4.0.2",
-    "maplibre-gl": "^4.7.1",
+    "maplibre-gl": "5.24.2",
     "playwright-core": "^1.62.0"
   }
 }

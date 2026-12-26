@@ -1,0 +1,25 @@
+name: Test surf app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Check shipped map library against the lockfile
+        run: |
+          for f in maplibre-gl.js maplibre-gl.css; do
+            cmp "node_modules/maplibre-gl/dist/$f" "public/vendor/maplibre-gl/$f"
+          done
