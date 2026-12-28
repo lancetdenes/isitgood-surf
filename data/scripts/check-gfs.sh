@@ -40,3 +40,13 @@ grep -Eq '^HTTP/[^ ]+ 206' "$work/headers"
 [[ $(wc -c < "$work/header") -eq 64 && $(head -c4 "$work/header") == SCUB ]] ||
   { echo "Invalid points.bin header" >&2; exit 1; }
 echo "Readable spot forecast (HTTP 206)"
+
+for file in bight.json rankings.json; do
+  get "$dir/$file" --compressed --max-filesize 16777216 -o "$work/$file"
+  if [[ -f "data/gfs/$run/$file" ]]; then
+    cmp "data/gfs/$run/$file" "$work/$file"
+  else
+    jq -e '(.hours | length) >= 57' "$work/$file" > /dev/null
+  fi
+  echo "Verified homepage $file"
+done

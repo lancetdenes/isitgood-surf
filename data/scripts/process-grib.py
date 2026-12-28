@@ -11,6 +11,7 @@ Usage:
     python3 data/scripts/process-grib.py gfs              # processes latest run
 
 Prerequisites:
+    Node.js 22.12+ for the GFS homepage data
     pip install xarray cfgrib eccodes
     (or: conda install -c conda-forge xarray cfgrib eccodes)
 """
@@ -18,6 +19,7 @@ Prerequisites:
 import sys
 import os
 import struct
+import subprocess
 from pathlib import Path
 
 from gfs import BASE_END, forecast_hours, validate
@@ -577,6 +579,7 @@ def main():
         if not built:
             sys.exit("Could not build GFS point forecast")
         validate(Path(out_dir))
+        subprocess.run(["node", Path(__file__).with_name("build-outlook.mjs"), out_dir], check=True)
         print(f"Validated {len(hours)} wind and swell hours, all partitions and points.bin")
 
     print()

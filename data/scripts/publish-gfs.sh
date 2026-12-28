@@ -20,6 +20,20 @@ if [[ $run < $previous ]]; then
   echo "Refusing to replace newer GFS $previous with $run" >&2
   exit 1
 fi
+# Add the two homepage products to each run before exposing its manifest.
+# A repeated run can supply missing products during rollout, but must leave
+# already published objects alone.
+existing=""
+if [[ $run == "$previous" ]]; then
+  existing=$(s3 ls "$dest/")
+fi
+for file in bight.json rankings.json; do
+  if awk '{print $4}' <<< "$existing" | grep -Fxq "$file"; then continue; fi
+  gzip -6 -c "$root/$file" > "$root/$file.gz"
+  s3 cp --only-show-errors --content-type application/json --content-encoding gzip \
+    --cache-control 'public, max-age=31536000, immutable' "$root/$file.gz" "$dest/$file"
+done
+
 if [[ $run == "$previous" ]]; then
   echo "Already published $run. Checking public data."
   bash "$scripts/check-gfs.sh" "$run"
