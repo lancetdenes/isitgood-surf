@@ -10,7 +10,7 @@ async function verifyOutlook(browser) {
   const page = await browser.newPage({viewport: {width: 1280, height: 820}});
   page.setDefaultTimeout(15000);
   const errors = [];
-  page.on('pageerror', err => errors.push(err.message));
+  page.on('pageerror', err => {console.error(err.message); errors.push(err.message);});
   page.on('response', response => {
     if (response.status() >= 400) console.warn(response.status(), response.url());
   });
@@ -53,6 +53,15 @@ async function verifyOutlook(browser) {
   const original = await time.innerText();
   await page.locator('.maptime .days button').nth(3).click();
   assert.notEqual(await time.innerText(),original);
+  assert.equal(await page.locator('.map-ratings button.hour').count(),24);
+  assert.equal(await page.locator('.map-ratings .rundown button').count(),3);
+  await page.locator('.map-ratings .rundown button').nth(1).click();
+  const periodTime = await time.innerText();
+  await page.locator('.map-ratings button.hour').nth(7).click();
+  assert.notEqual(await time.innerText(),periodTime);
+  await page.locator('.map-ratings .peak-time').click();
+  assert.ok((await page.locator('.map-ratings .peak-time').innerText()).includes(
+    (await page.locator('.map-ratings .current-score strong').innerText()).split(' ').at(-1)));
   await page.locator('.open').click();
   assert.equal(await page.locator('.chart .mark').count(),2);
   await page.locator('.probe').press('ArrowRight');
@@ -84,7 +93,41 @@ async function verifyOutlook(browser) {
   await checkLayout('small-ranking');
   await page.locator('[data-layer="0"]').click();
   await checkLayout('small-wind');
+  assert.equal(await page.locator('.maptime .day-score').count(),7);
   await page.locator('.world').click();
+  await page.locator('.global .seamap').waitFor();
+  await page.locator('.world-status').waitFor({state:'hidden'});
+  await checkLayout('world-small');
+  await page.setViewportSize({width:1280,height:900});
+  await page.locator('.motion').click();
+  await checkLayout('world-desktop');
+  await page.getByRole('button',{name:'Waves',exact:true}).click();
+  await page.locator('.world-status').waitFor({state:'hidden'});
+  await checkLayout('world-waves');
+  await page.getByRole('button',{name:'Pipeline',exact:true}).click();
+  await page.locator('.station .open:enabled').waitFor();
+  assert.equal(await station.textContent(),'Pipeline');
+  assert.equal(await page.locator('.maptime .day-score').count(),7);
+  console.log('World spot', await station.innerText(),await time.innerText(),await page.locator('.map-ratings .score-head').innerText());
+  await page.locator('.spot-search').fill('mavericks');
+  await page.locator('.matches button').first().click();
+  await page.locator('.station .open:enabled').waitFor();
+  assert.equal(await station.textContent(),'Mavericks');
+  await page.locator('.plus').click();
+  await page.locator('.minus').click();
+  await page.locator('.maptime .days button').nth(2).click();
+  await page.locator('.world-status').waitFor({state:'hidden'});
+  await checkLayout('world-zoom');
+  await page.locator('.open').click();
+  assert.equal(await page.locator('.chart .day-score').count(),7);
+  await checkLayout('world-week');
+  await page.locator('.back').click();
+  await page.locator('.reset').click();
+  await page.locator('.minus:disabled').waitFor()
+  await page.locator('.seamap canvas').click({position:{x:366,y:355}})
+  await page.locator('.station .open:enabled').waitFor();
+  assert.match(await station.innerText(),/°/);
+  await page.locator('.tools').click();
   await page.locator('#buoys-btn').waitFor();
   assert.deepEqual(errors, []);
   await page.close();

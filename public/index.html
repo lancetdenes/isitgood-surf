@@ -29,14 +29,33 @@
               <button type="button" data-layer="0" aria-pressed="true">Wind</button>
               <button type="button" data-layer="1" aria-pressed="false">Waves</button>
               <button type="button" class="pumping" aria-pressed="false">Where it’s pumping</button>
+              <a class="world" href="/world">World map</a>
               <button type="button" class="motion" aria-label="Pause">
                 <svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" /></svg
                 ><span>Pause</span>
               </button>
             </nav>
             <div class="atlas">
+              <div class="world-nav" hidden>
+                <div class="finder">
+                  <input
+                    type="search"
+                    class="spot-search"
+                    placeholder="Find a spot"
+                    aria-label="Find a surf spot"
+                    autocomplete="off"
+                  />
+                  <div class="matches" hidden></div>
+                </div>
+                <div class="zoom">
+                  <button type="button" class="reset" aria-label="Reset world view">Reset</button>
+                  <button type="button" class="minus" aria-label="Zoom out" disabled>−</button>
+                  <button type="button" class="plus" aria-label="Zoom in">+</button>
+                </div>
+              </div>
               <div class="seamap">
                 <canvas role="img" aria-label="Wind over the New York Bight"></canvas>
+                <div hidden class="world-status" role="status"></div>
                 <div class="labels" role="group" aria-label="Forecast locations"></div>
               </div>
               <div class="scale">
@@ -106,12 +125,15 @@
               </div>
               <button type="button" class="open">Week →</button>
             </div>
+            <div class="map-ratings rating-line" hidden></div>
             <div class="chart" hidden>
               <div class="charthead">
                 <h3></h3>
+                <a class="see-world" hidden>Show on map</a>
                 <button type="button" class="back">← Map</button>
               </div>
               <nav class="days" aria-label="Day of the week"></nav>
+              <div class="rating-line"></div>
               <div class="plotset">
                 <div class="reading">
                   <h3>Offshore waves</h3>
@@ -153,8 +175,8 @@
               target="_blank"
               rel="noopener"
               >GSHHG 2.3.7</a
-            ><a class="world" href="classic.html" title="Explore the global map, buoys and swell partitions"
-              >World map ↗</a
+            ><a class="tools" href="classic.html" title="Explore the global map, buoys and swell partitions"
+              >Buoys &amp; map tools ↗</a
             >
           </footer>
           <span class="quiet" aria-live="polite"></span>

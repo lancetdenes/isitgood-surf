@@ -1,0 +1,319 @@
+import { GridStore } from './grid-store.js';
+import { FORECAST_HOURS } from './hours.js';
+import { mixFlow } from './hourly.js';
+import { clamp } from './outlook-data.js';
+import { createField } from './outlook-field.js';
+import { normLon180 } from './coastline-shared.js';
+import { parseCoastlineBinary } from '../data/scripts/lib/coastline-binary.js';
+import { viewport, mercator, latitude, prepareRings, drawLand, flowAt } from './world-geometry.js';
+
+const priority = [
+  'Rockaway Beach',
+  'Pipeline',
+  'Nazaré',
+  'Uluwatu',
+  'Jeffreys Bay',
+  'Mavericks',
+  'Bells Beach',
+  'Punta de Lobos',
+  'Chiba',
+  'Dakar',
+  'Chicama',
+  'Puerto Escondido',
+  'Raglan',
+  'Teahupoo',
+  'Hossegor',
+  'Taghazout',
+  'Tofino',
+  'Biarritz',
+];
+const normalize = (s) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+const pointName = (x, y) =>
+  Math.abs(y).toFixed(2) +
+  '°' +
+  (y < 0 ? 'S' : 'N') +
+  ' ' +
+  Math.abs(x).toFixed(2) +
+  '°' +
+  (x < 0 ? 'W' : 'E');
+
+export function createWorld(canvas, base, overview, spots, select) {
+  const root = canvas.closest('.atlas');
+  const one = (s) => root.querySelector(s);
+  const labels = one('.labels');
+  const search = one('.spot-search');
+  const results = one('.matches');
+  const status = one('.world-status');
+  const store = new GridStore({
+    concurrency: 2,
+    maxBytes: 64 * 1024 * 1024,
+    maxRawBytes: 32 * 1024 * 1024,
+  });
+  const coarse = prepareRings(overview);
+  let detail = null,
+    requested = false;
+  let view,
+    zoom = 1,
+    lon = 2,
+    lat = 16,
+    selected;
+  let data,
+    mode,
+    target = '',
+    timer,
+    redraw,
+    finish,
+    dragging = false;
+  const candidates = [...spots].sort(
+    (a, b) => (priority.indexOf(a.n) + 1 || 100) - (priority.indexOf(b.n) + 1 || 100),
+  );
+  const field = createField(canvas, null, null, null, {
+    draw(pen, width, height) {
+      view = viewport(width, height, lon, lat, zoom);
+      drawLand(pen, zoom >= 10 && detail && !dragging ? detail : coarse, view);
+      markSpots();
+      if (zoom >= 8 && !requested) loadDetail();
+    },
+    ready: () => data && !dragging,
+    size: () => clamp(0.73 + Math.log2(zoom) * 0.055, 0.73, 1),
+    flow: (x, y) => {
+      const coord = view.unproject(x, y);
+      const a = flowAt(data.grids[0], mode, ...coord);
+      return data.f ? mixFlow(a, flowAt(data.grids[1], mode, ...coord), data.f, mode) : a;
+    },
+  });
+  async function loadDetail() {
+    requested = true;
+    try {
+      const response = await fetch('assets/coastline-hires.bin');
+      if (!response.ok) return;
+      const binary = parseCoastlineBinary(await response.arrayBuffer());
+      detail = prepareRings(binary);
+      if (zoom >= 10) field.fit();
+    } catch {
+      /* The overview stays usable on limited connections. */
+    }
+  }
+  function markSpots() {
+    const used = [];
+    const fragment = document.createDocumentFragment();
+    const compact = view.width < 610;
+    const limit = zoom < 1.9 ? (compact ? 6 : 14) : compact ? 10 : 22;
+    for (const spot of [selected, ...candidates]) {
+      if (!spot) continue;
+      if (used.length >= limit) break;
+      if (zoom < 2 && spot !== selected && !priority.includes(spot.n)) continue;
+      const [x, y] = view.project(spot.ln, spot.la);
+      if (x < 4 || y < 4 || x > view.width - 4 || y > view.height - 4) continue;
+      const title = spot.n === 'Rockaway Beach' ? 'Rockaway' : spot.n;
+      const half = Math.min(title.length * (compact ? 3.25 : 3.7) + 8, view.width * 0.36);
+      const cx = clamp(x, half + 2, view.width - half - 2);
+      const dy = y > view.height - 35 ? -17 : 17;
+      const cy = y + dy;
+      if (used.some((r) => Math.abs(cx - r.cx) < half + r.half + 7 && Math.abs(cy - r.cy) < 45)) continue;
+      used.push({ cx, cy, half });
+      const b = document.createElement('button');
+      b.className = 'port';
+      b.type = 'button';
+      b.setAttribute('aria-label', spot.n);
+      b.setAttribute('aria-pressed', String(spot === selected));
+      b.textContent = title;
+      b.style.left = cx + 'px';
+      b.style.top = cy + 'px';
+      b.style.setProperty('--dx', 'calc(50% + ' + (x - cx) + 'px)');
+      b.style.setProperty('--dy', 'calc(50% + ' + -dy + 'px)');
+      b.onclick = () => choose(spot);
+      fragment.append(b);
+    }
+    labels.replaceChildren(fragment);
+  }
+  function go(x, y, z) {
+    zoom = clamp(z, 1, 512);
+    lon = normLon180(x);
+    const max = Math.max(0, 180 - (view.height * 180) / (view.width * zoom));
+    lat = latitude(clamp(mercator(y), -max, max));
+    one('.minus').disabled = zoom <= 1;
+    one('.plus').disabled = zoom >= 512;
+    dragging = true;
+    cancelAnimationFrame(redraw);
+    redraw = requestAnimationFrame(field.fit);
+    clearTimeout(finish);
+    finish = setTimeout(() => {
+      dragging = false;
+      field.fit();
+    }, 90);
+  }
+  function choose(spot, center = false) {
+    selected = spot;
+    if (center) go(spot.ln, spot.la, Math.max(zoom, 32));
+    else markSpots();
+    results.hidden = true;
+    search.value = '';
+    select(spot);
+  }
+  function jump(x, y) {
+    const [ln, la] = view.unproject(x, y);
+    choose({ n: pointName(ln, la), ln, la });
+  }
+  function show(index, layer) {
+    const key = layer + ':' + index;
+    if (key === target) {
+      if (canvas.offsetWidth !== view?.width) field.fit();
+      return;
+    }
+    const steps = [...new Set([Math.floor(index), Math.ceil(index)])];
+    const files = steps.map(
+      (i) => base + (layer ? 'swell' : 'wind') + '_f' + String(FORECAST_HOURS[i]).padStart(3, '0') + '.bin',
+    );
+    const wait = target && files.some((file) => !store.has(file));
+    target = key;
+    mode = layer;
+    data = null;
+    clearTimeout(timer);
+    field.show(index, layer);
+    status.hidden = false;
+    status.textContent = layer ? 'Loading waves…' : 'Loading wind…';
+    timer = setTimeout(
+      async () => {
+        const grids = await Promise.all(files.map((file) => store.load(file)));
+        if (key !== target) return;
+        if (grids.some((grid) => !grid)) {
+          status.textContent = 'Map data unavailable. ';
+          const retry = document.createElement('button');
+          retry.textContent = 'Refresh';
+          retry.onclick = () => location.reload();
+          status.append(retry);
+          return;
+        }
+        data = { grids, f: index - steps[0] };
+        status.hidden = true;
+        field.show(index, layer);
+      },
+      wait ? 150 : 0,
+    );
+  }
+  function zoomAt(x, y, z) {
+    const [anchorX, anchorY] = view.unproject(x, y);
+    const scale = (view.width * clamp(z, 1, 512)) / 360;
+    go(
+      anchorX - (x - view.width / 2) / scale,
+      latitude(mercator(anchorY) + (y - view.height / 2) / scale),
+      z,
+    );
+  }
+  one('.plus').onclick = () => go(lon, lat, zoom * 2);
+  one('.minus').onclick = () => go(lon, lat, zoom / 2);
+  one('.reset').onclick = () => go(2, 16, 1);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      zoomAt(
+        e.offsetX,
+        e.offsetY,
+        zoom * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -160, 160) * 0.004),
+      );
+    },
+    { passive: false },
+  );
+  canvas.addEventListener('keydown', (e) => {
+    const deltas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (deltas[e.key]) {
+      const [dx, dy] = deltas[e.key];
+      go(...view.unproject(view.width / 2 + dx * 80, view.height / 2 + dy * 80), zoom);
+    } else if (e.key === '+' || e.key === '=') one('.plus').click();
+    else if (e.key === '-') one('.minus').click();
+    else if (e.key === 'Home') one('.reset').click();
+    else if (e.key === 'Enter') jump(view.width / 2, view.height / 2);
+    else return;
+    e.preventDefault();
+  });
+  const pointers = new Map();
+  let start, moved;
+  function gesture() {
+    const [[ax, ay], [bx, by] = [ax, ay]] = [...pointers.values()];
+    return { x: (ax + bx) / 2, y: (ay + by) / 2, distance: Math.hypot(bx - ax, by - ay) };
+  }
+  function begin() {
+    start = { ...gesture(), view: viewport(view.width, view.height, lon, lat, zoom) };
+  }
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    moved = pointers.size > 1;
+    begin();
+  };
+  canvas.onpointermove = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    const { x, y, distance } = gesture();
+    if (!moved && Math.hypot(x - start.x, y - start.y) < 4) return;
+    moved = true;
+    const [ax, ay] = start.view.unproject(start.x, start.y);
+    const z = clamp(start.view.zoom * (start.distance ? distance / start.distance : 1), 1, 512);
+    const scale = (view.width * z) / 360;
+    go(ax - (x - view.width / 2) / scale, latitude(mercator(ay) + (y - view.height / 2) / scale), z);
+  };
+  canvas.onpointerup =
+    canvas.onpointercancel =
+    canvas.onlostpointercapture =
+      (e) => {
+        if (!pointers.delete(e.pointerId)) return;
+        if (pointers.size) begin();
+        else if (!moved && e.type === 'pointerup') jump(e.offsetX, e.offsetY);
+      };
+  const matches = () => {
+    const key = normalize(search.value.trim());
+    const list = key ? candidates.filter((s) => normalize(s.n + ' ' + s.r).includes(key)) : candidates;
+    results.replaceChildren();
+    for (const s of list.slice(0, 7)) {
+      const b = document.createElement('button');
+      b.textContent = s.n + ' · ' + s.r;
+      b.onclick = () => choose(s, true);
+      results.append(b);
+    }
+    if (!list.length) results.textContent = 'No matching spots';
+    results.hidden = false;
+  };
+  search.onfocus = search.oninput = matches;
+  one('.finder').addEventListener('keydown', (e) => {
+    const active = document.activeElement;
+    if (e.key === 'Escape') {
+      search.blur();
+      results.hidden = true;
+    }
+    if (e.key === 'Enter' && active === search) results.querySelector('button')?.click();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (active === search) results.firstElementChild?.focus();
+      else
+        (e.key === 'ArrowDown'
+          ? active.nextElementSibling
+          : active.previousElementSibling || search
+        )?.focus();
+    }
+  });
+  one('.finder').addEventListener('focusout', (e) => {
+    if (!one('.finder').contains(e.relatedTarget)) results.hidden = true;
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!one('.finder').contains(e.target)) results.hidden = true;
+  });
+  return {
+    show,
+    fit: field.fit,
+    motion: field.motion,
+    highlight(spot, center = false) {
+      selected = spot;
+      if (view) {
+        if (center) go(spot.ln, spot.la, 32);
+        else markSpots();
+      }
+    },
+  };
+}

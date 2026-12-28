@@ -5,9 +5,18 @@
 Vercel serves the app and API. GitHub Actions transforms NOAA forecasts and
 publishes to Cloudflare R2. The public manifest selects the current cycle.
 
-The homepage shows wind and offshore waves around the New York Bight. Times
-use Eastern time, including in global rankings. The [world map](https://isitgood-surf.vercel.app/classic)
-retains the full interactive map, buoy observations and swell partitions.
+The homepage shows wind and offshore waves around the New York Bight. The
+[world map](https://isitgood-surf.vercel.app/world) uses the same map style,
+hourly spot ratings and three daily summaries. Spot views use local time.
+Weekly ranking tables label peaks in Eastern time. See the
+[rating review](docs/rating-review.md) for the scoring comparison.
+The [classic tools](https://isitgood-surf.vercel.app/classic) retain buoys
+and swell partitions.
+
+Regenerate the world overview from the shipped GSHHG binary with
+`node data/scripts/build-world-coast.mjs`. Time zones and night labels use
+vendored tz-lookup 6.1.25 and SunCalc 1.9.0 with ESM exports. Their licenses
+are included alongside the sources under `public/vendor`.
 
 Each cycle builds `bight.json` and `rankings.json` from the grids with
 `data/scripts/build-outlook.mjs`. The publishing job checks both downloads

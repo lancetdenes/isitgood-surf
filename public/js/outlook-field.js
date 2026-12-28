@@ -1,7 +1,8 @@
+import { mixConditions } from './hourly.js';
 // Project the GSHHG 2.3.7 coastline in assets/bight.path at 1000 units per
 // degree longitude and 1318 per degree latitude from 75°W, 42°N.
 import { sample, hue, clamp } from './outlook-data.js';
-export function createField(canvas, grid, shore, layoutLabels) {
+export function createField(canvas, grid, shore, layoutLabels, world = null) {
   const deg = Math.PI / 180;
   let visible = 0,
     layer = 0;
@@ -25,6 +26,14 @@ export function createField(canvas, grid, shore, layoutLabels) {
     dpr = clamp(window.devicePixelRatio || 1, 1.5, 2);
     canvas.width = paper.width = Math.round(width * dpr);
     canvas.height = paper.height = Math.round(height * dpr);
+    if (world) {
+      pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+      world.draw(pen, width, height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      seed();
+      render();
+      return;
+    }
     scale = Math.max(Math.min(width / 3130, height / 1520), height / 3530);
     left = 1970 - width / (2 * scale);
     top = 1810 - height / (2 * scale);
@@ -41,19 +50,24 @@ export function createField(canvas, grid, shore, layoutLabels) {
     render();
   }
   function flow(x, y) {
-    const p = sample(grid, (left + x / scale) / 250, (top + y / scale) / 329.5, visible);
+    if (world) return world.flow(x, y);
+    const at = (k) => sample(grid, (left + x / scale) / 250, (top + y / scale) / 329.5, k);
+    const i = Math.floor(visible);
+    const p = visible === i ? at(i) : mixConditions(at(i), at(i + 1), visible - i);
     const theta = p[layer ? 2 : 4] * deg;
     return [-Math.sin(theta), Math.cos(theta), layer ? p[0] : p[3], p[1]];
   }
   function seed() {
     if (!width || !height) return;
     lines = [];
+    if (world && !world.ready()) return;
     let a = 82713;
     function rnd() {
       a = (Math.imul(1664525, a) + 1013904223) >>> 0;
       return a / 4294967296;
     }
-    const step = (layer ? 38 : 23) * (width < 500 ? 0.83 : 1);
+    const size = world ? world.size() : 1;
+    const step = (layer ? 38 : 23) * size * (width < 500 ? 0.83 : 1);
     for (let y = -80; y < height + 80; y += step) {
       for (let x = -80; x < width + 80; x += step) {
         const x0 = x + step * rnd(),
@@ -64,7 +78,7 @@ export function createField(canvas, grid, shore, layoutLabels) {
         const [dx, dy, value, per] = flow(x0, y0);
         if (value < 0.08) continue;
         const ratio = clamp(value / (layer ? 10 : 38), 0.025, 1.25);
-        const length = layer ? 7 + ratio * 16 : 8 + ratio * 37;
+        const length = size * (layer ? 7 + ratio * 16 : 8 + ratio * 37);
         const speed = layer ? 4 + per * 1.03 : 3 + value * 0.72;
         const route = [[x0, y0]],
           strength = [value];
@@ -186,7 +200,7 @@ export function createField(canvas, grid, shore, layoutLabels) {
   function show(index, mode) {
     visible = index;
     layer = mode;
-    if (!width || canvas.offsetWidth !== width || canvas.offsetHeight !== height) fit();
+    if (world || !width || canvas.offsetWidth !== width || canvas.offsetHeight !== height) fit();
     else {
       seed();
       render();

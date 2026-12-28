@@ -12,6 +12,7 @@
  * See process-grib.py (build_cube) for the writer side and the SCUB format
  * layout it produces.
  */
+import { haversineKm } from './spot-snap.js';
 import { N_STEPS } from './hours.js';
 
 const TO_RAD = Math.PI / 180;
@@ -298,4 +299,41 @@ export async function computeForecast(lat, lon, runPath, cachedLoad) {
 
   const [hours, coast] = await Promise.all([hoursPromise, coastPromise]);
   return { lat, lon, hours, coast };
+}
+
+// A land-masked beach can have no wet corners at all. For named breaks only,
+// look for the closest valid sea cell in a bounded patch of the same cube.
+// Each row request covers all forecast hours, not the entire global grid.
+export async function nearbyWaves(runPath, lat, lon, maxKm = 50) {
+  const url = runPath + '/points.bin';
+  const meta = await loadCubeMeta(url);
+  const {nx, ny, dx, dy, lo1, la1, dataOffset, cellBytes, nHours, scales} = meta;
+  const cx = Math.round((lon - lo1) / dx);
+  const cy = Math.round((la1 - lat) / dy);
+  const radius = Math.min(12, Math.ceil(maxKm / (111 * dx * Math.cos(lat * TO_RAD))));
+  const half = Math.min(3, Math.ceil(maxKm / (111 * dy)));
+  const jobs = [];
+  for (let j = Math.max(0, cy - half); j <= Math.min(ny - 1, cy + half); j++) {
+    for (let i = cx - radius; i <= cx + radius;) {
+      const x = ((i % nx) + nx) % nx;
+      const n = Math.min(nx - x, cx + radius + 1 - i);
+      const start = dataOffset + (j * nx + x) * cellBytes;
+      jobs.push(fetchRange(url, start, n * cellBytes).then(buf => ({j,x,n,raw:new Int16Array(buf)})));
+      i += n;
+    }
+  }
+  let best = null;
+  for (const {j,x,n,raw} of await Promise.all(jobs)) {
+    for (let k = 0; k < n; k++) {
+      const km = haversineKm(lat, lon, la1 - j * dy, lo1 + (x + k) * dx);
+      if (km > maxKm || (best && best.km <= km)) continue;
+      const val = (t,p) => raw[(k * nHours + t) * N_PARAMS + p] * scales[p].scale + scales[p].offset;
+      const waves = Array.from({length:nHours}, (_, t) => {
+        if (val(t,P_H) < 0.05 || val(t,P_PERIOD) <= 0) return null;
+        return {swellHeightM:val(t,P_H),swellPeriod:val(t,P_PERIOD),swellDir:val(t,P_DIR)};
+      });
+      if (waves.some(Boolean)) best = {km, waves};
+    }
+  }
+  return best;
 }

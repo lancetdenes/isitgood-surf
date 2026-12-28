@@ -917,7 +917,7 @@ body {
 #ny-coast .source {
   gap: 5px 14px;
 }
-#ny-coast .source .world {
+#ny-coast .source .tools {
   margin-left: auto;
   white-space: nowrap;
 }
@@ -965,7 +965,7 @@ body {
   #ny-coast .days button {
     font-size: 13px;
   }
-  #ny-coast .source .world {
+  #ny-coast .source .tools {
     margin-left: 0;
   }
 }
@@ -984,5 +984,437 @@ body {
   }
   #ny-coast .days button {
     font-size: 12px;
+  }
+}
+
+/* Shared forecast navigation and compact daylight ratings. */
+#ny-coast .toolbar .world,
+#ny-coast .see-world {
+  color: inherit;
+  text-underline-offset: 0.24em;
+  white-space: nowrap;
+}
+#ny-coast .toolbar .world {
+  margin-left: auto;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+#ny-coast .toolbar .world:hover {
+  text-decoration: underline;
+}
+#ny-coast .toolbar .motion {
+  margin-left: 0;
+}
+#ny-coast .tools {
+  margin-left: auto;
+}
+#ny-coast .days.rated button {
+  height: auto;
+  min-height: 54px;
+  text-decoration: none;
+}
+#ny-coast .days.rated button[aria-pressed='true'],
+#ny-coast .days.rated button:hover {
+  font-weight: 700;
+}
+#ny-coast .day-score {
+  display: block;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--tone);
+  font-weight: 400;
+}
+#ny-coast .day-score:before {
+  content: '';
+  display: block;
+  height: 3px;
+  width: min(64%, 64px);
+  margin: 4px auto 5px;
+  background: linear-gradient(to right, var(--tone) var(--value), #e8e9e9 var(--value));
+}
+#ny-coast .days.rated button[aria-pressed='true'] .day-score {
+  font-weight: 700;
+}
+#ny-coast .chart .days.rated {
+  margin-bottom: 0;
+}
+#ny-coast .rating-line {
+  margin: 9px 0 2px;
+  color: #535353;
+  font-size: 14px;
+  text-align: center;
+}
+#ny-coast .rating-line button {
+  color: #222;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+#ny-coast .chart .rating-line {
+  margin-bottom: 18px;
+}
+#ny-coast .see-world {
+  margin-left: auto;
+  font-size: 14px;
+}
+#ny-coast .see-world[hidden] + .back {
+  margin-left: auto;
+}
+#ny-coast .global .measure:has(.atlas:not([hidden])) {
+  max-width: 1160px;
+}
+#ny-coast .global .seamap {
+  height: clamp(232px, 49cqw, 548px);
+  touch-action: none;
+  cursor: crosshair;
+}
+#ny-coast .global canvas:active {
+  cursor: grabbing;
+}
+#ny-coast .global .port {
+  font-size: 13px;
+  min-height: 32px;
+  max-width: 75%;
+}
+#ny-coast .global .port[aria-pressed='true'] {
+  font-size: 14px;
+}
+#ny-coast .world-status {
+  position: absolute;
+  bottom: 9px;
+  right: 9px;
+  background: #fffe;
+  padding: 2px 8px;
+  font-size: 13px;
+  z-index: 4;
+}
+#ny-coast .world-status button {
+  text-decoration: underline;
+}
+#ny-coast .world-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 9px;
+  border-top: 1px solid #ddd;
+  padding-top: 5px;
+  font-size: 14px;
+}
+#ny-coast .zoom {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+#ny-coast .zoom button {
+  width: 36px;
+  height: 36px;
+  font-size: 23px;
+}
+#ny-coast .zoom .reset {
+  width: auto;
+  font-size: 14px;
+  margin-right: 12px;
+}
+#ny-coast .zoom button:disabled {
+  color: #aaa;
+  cursor: auto;
+  text-decoration: none;
+}
+#ny-coast .finder {
+  position: relative;
+  width: min(52%, 320px);
+  z-index: 5;
+}
+#ny-coast .spot-search {
+  font: inherit;
+  font-size: 16px;
+  line-height: 36px;
+  height: 36px;
+  width: 100%;
+  background: none;
+  color: #000;
+  border: 0;
+  padding: 0 5px 0 24px;
+  outline-offset: 1px;
+}
+#ny-coast .finder:before,
+#ny-coast .finder:after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 10px;
+  width: 10px;
+  height: 10px;
+  border: 1.4px solid #333;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#ny-coast .finder:after {
+  border: 0;
+  border-radius: 0;
+  background: #333;
+  width: 7px;
+  height: 1.4px;
+  top: 22px;
+  left: 10px;
+  transform: rotate(45deg);
+}
+#ny-coast .matches {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: white;
+  width: max(100%, min(320px, 90vw));
+  border-top: 1px solid #111;
+  border-bottom: 1px solid #111;
+  padding: 6px 0;
+}
+#ny-coast .matches button {
+  width: 100%;
+  text-align: left;
+  display: block;
+  white-space: normal;
+  padding: 7px 10px;
+}
+@container (max-width:700px) {
+  #ny-coast .toolbar {
+    gap: 15px;
+  }
+  #ny-coast .world {
+    font-size: 14px;
+  }
+  #ny-coast .day-score {
+    font-size: 12px;
+  }
+  #ny-coast .global .seamap {
+    height: clamp(235px, 62cqw, 375px);
+  }
+}
+@container (max-width:570px) {
+  #ny-coast .global .port,
+  #ny-coast .global .port[aria-pressed='true'] {
+    font-size: 11.5px;
+  }
+  #ny-coast .toolbar {
+    gap: 13px;
+  }
+  #ny-coast .toolbar .motion {
+    min-width: 19px;
+  }
+  #ny-coast .rating-line {
+    font-size: 13px;
+  }
+  #ny-coast .day-score {
+    font-size: 11px;
+  }
+  #ny-coast .global .station h3 {
+    max-width: 75%;
+  }
+}
+@container (max-width:385px) {
+  #ny-coast .toolbar {
+    gap: 9px;
+  }
+  #ny-coast .toolbar .world,
+  #ny-coast .toolbar button {
+    font-size: 13.5px;
+  }
+  #ny-coast .toolbar .motion {
+    min-width: 14px;
+  }
+}
+@container (max-width:346px) {
+  #ny-coast .toolbar {
+    gap: 7px;
+  }
+  #ny-coast .toolbar .world,
+  #ny-coast .toolbar button {
+    font-size: 12.5px;
+  }
+  #ny-coast .day-score {
+    font-size: 10.5px;
+  }
+}
+
+/* A single row of hourly samples, with each period's strongest hour below. */
+#ny-coast .rating-line {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #ddd;
+}
+#ny-coast .rating-line button {
+  text-decoration: none;
+}
+#ny-coast .score-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px 10px;
+  flex-wrap: wrap;
+  text-align: left;
+  font-size: 15px;
+}
+#ny-coast .score-head .long {
+  color: #555;
+}
+#ny-coast .rating-line .peak-time {
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+  color: #333;
+  font-size: 14px;
+}
+#ny-coast .hour-bars {
+  display: flex;
+  align-items: end;
+  border-bottom: 1px solid #ddd;
+  margin: 6px 0 22px;
+  position: relative;
+}
+#ny-coast .hour {
+  height: 43px;
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#ny-coast .hour i {
+  width: min(57%, 20px);
+  background-color: var(--tone, #c5c5c5);
+  opacity: 0.68;
+}
+#ny-coast .hour:hover i,
+#ny-coast .hour[aria-pressed='true'] i {
+  opacity: 1;
+  background: #111;
+}
+#ny-coast .hour span {
+  position: absolute;
+  top: 100%;
+  font-size: 12px;
+  color: #666;
+  line-height: 22px;
+}
+#ny-coast .rundown {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 8px;
+}
+#ny-coast .rundown > * {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  line-height: 1.55;
+  gap: 0 8px;
+  align-content: start;
+  padding: 0 clamp(8px, 2.6cqw, 28px);
+  font-size: 14px;
+}
+#ny-coast .rundown > * + * {
+  border-left: 1px solid #ddd;
+}
+#ny-coast .rundown > :first-child {
+  padding-left: 0;
+}
+#ny-coast .rundown > :last-child {
+  padding-right: 0;
+}
+#ny-coast .rundown .period {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111;
+}
+#ny-coast .rundown .slot-time {
+  grid-column: 2;
+  grid-row: 1;
+  text-align: right;
+  color: #555;
+}
+#ny-coast .rundown strong {
+  grid-column: 1/-1;
+  color: var(--tone, #777);
+  font-size: 16px;
+}
+#ny-coast .rundown .slot-air {
+  text-align: right;
+}
+#ny-coast .rundown button:hover .period {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+#ny-coast .score-note {
+  font-size: 12px;
+  color: #626262;
+  text-align: left;
+  margin-top: 13px;
+}
+#ny-coast .chart .rating-line {
+  border-top: 0;
+  padding-top: 2px;
+}
+@container (max-width:790px) {
+  #ny-coast .rundown > * {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.4;
+    font-size: 13px;
+  }
+  #ny-coast .rundown .slot-time {
+    margin-bottom: 3px;
+  }
+  #ny-coast .rundown strong {
+    font-size: 15px;
+  }
+  #ny-coast .rundown .period {
+    font-size: 14px;
+  }
+  #ny-coast .score-head,
+  #ny-coast .rating-line .peak-time {
+    font-size: 13px;
+  }
+  #ny-coast .hour span {
+    font-size: 11px;
+  }
+}
+@container (max-width:400px) {
+  #ny-coast .rundown > * {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  #ny-coast .rundown strong {
+    font-size: 13px;
+  }
+  #ny-coast .score-head,
+  #ny-coast .rating-line .peak-time {
+    font-size: 12px;
+  }
+  #ny-coast .hour span {
+    font-size: 10px;
+  }
+}
+
+#ny-coast .score-number {
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width:630px) {
+  #ny-coast .score-number {
+    display: block;
+    font-size: 12px;
+    color: #333;
+  }
+  #ny-coast .days.rated button {
+    padding-top: 6px;
+  }
+}
+@container (max-width:370px) {
+  #ny-coast .source .credit {
+    display: none;
+  }
+  #ny-coast .score-head,
+  #ny-coast .rating-line .peak-time {
+    font-size: 11.5px;
   }
 }

@@ -59,26 +59,29 @@ export const bearing = (x) => cardinals[Math.round(x / 22.5) % 16];
 
 // Keep all spot comparisons and calendar days in the map's time zone,
 // even for a visitor elsewhere or a forecast crossing a DST boundary.
-const formatter = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York',
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  hour12: true,
-  timeZoneName: 'short',
-});
-export function timeline(start) {
-  return FORECAST_HOURS.map((h) => {
+export function timeline(start, timeZone = 'America/New_York', hours = FORECAST_HOURS) {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    minute: '2-digit',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    hour12: true,
+    timeZoneName: 'short',
+  });
+  return hours.map((h) => {
     const time = new Date(+start + h * 3600000);
-    const { weekday, month, day, hour, dayPeriod, timeZoneName } = Object.fromEntries(
+    const { weekday, month, day, hour, minute, dayPeriod, timeZoneName } = Object.fromEntries(
       formatter.formatToParts(time).map((p) => [p.type, p.value]),
     );
     const date = month + ' ' + day;
-    const clock = hour + ' ' + dayPeriod.toLowerCase();
+    const clock = hour + (minute === '00' ? '' : ':' + minute) + ' ' + dayPeriod.toLowerCase();
     const hour24 = (Number(hour) % 12) + (dayPeriod === 'PM' ? 12 : 0);
     return {
       time,
+      modelHour: h,
+      estimated: !FORECAST_HOURS.includes(h),
       weekday,
       date,
       day,

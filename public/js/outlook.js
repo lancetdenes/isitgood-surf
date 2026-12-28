@@ -1,5 +1,9 @@
+import { hourly, hoursAt } from './hourly.js';
+import { computeForecast, nearbyWaves } from './forecast.js';
+import { decorateDays, localZone, summary } from './day-ratings.js';
+import { nearestSpot } from './spot-snap.js';
 import { readRun } from './forecast-run.js';
-import { hourToIndex, BASE_END } from './hours.js';
+import { FORECAST_HOURS, hourToIndex, BASE_END } from './hours.js';
 import {
   count,
   sample,
@@ -26,6 +30,24 @@ const stations = [
   ['Asbury Park', 'Asbury Park', -73.99, 40.22],
 ];
 
+const isWorld = location.pathname === '/world';
+const params = new URLSearchParams(location.search);
+if (isWorld) {
+  one('.world').textContent = 'New York';
+  one('.world').href = '/';
+  one('.notice a').href = location.href;
+  one('.world-nav').hidden = false;
+  one('.coastpage').classList.add('global');
+  one('canvas').tabIndex = 0;
+  document.title = 'World map — Is It Good?';
+}
+function pointURL(spot, layer) {
+  const url = new URL('/world', location.href);
+  url.searchParams.set('lat', spot.la);
+  url.searchParams.set('lon', spot.ln);
+  if (layer) url.searchParams.set('layer', 'waves');
+  return url;
+}
 const { DATA_BASE, MANIFEST_URL } = window.SURF_CONFIG;
 async function request(url, type = 'json') {
   const res = await fetch(url, {
@@ -52,7 +74,12 @@ function freshness(manifest) {
   return run;
 }
 async function start() {
-  const [manifest, path] = await Promise.all([request(MANIFEST_URL), request('assets/bight.path', 'text')]);
+  const [manifest, path, spots, module] = await Promise.all([
+    request(MANIFEST_URL),
+    isWorld ? request('assets/world-coast.json') : request('assets/bight.path', 'text'),
+    request('data/named-spots.json'),
+    isWorld ? import('./outlook-world.js') : null,
+  ]);
   const run = readRun(manifest);
   if (run.state === 'expired' || run.hour > BASE_END) return freshness(manifest);
   const base = DATA_BASE + manifest.path + '/';
@@ -69,7 +96,7 @@ async function start() {
       : 'GFS   ' + stamp + '   ' + run.time.toISOString().slice(11, 13) + ' UTC';
   freshness(manifest);
   one('.views').hidden = false;
-  init(run, grid, new Path2D(path), base);
+  init(run, grid, isWorld ? path : new Path2D(path), base, spots, module);
   if (run.state === 'demo') return;
   let lastChecked = Date.now();
   async function check() {
@@ -92,27 +119,68 @@ start().catch((error) => {
   notice('The forecast couldn’t load. Check your connection and try again.');
 });
 
-function init(run, grid, shore, base) {
-  const times = timeline(run.time);
-  let visible = hourToIndex(run.hour);
-  // Show seven calendar days from the local forecast day. Rankings keep
-  // the complete model windows, including both partial boundary days.
-  const dates = daysFor(times.slice(0, count));
-  const firstDay = clamp(
-    dates.findIndex((d) => d.last >= visible),
-    0,
-    Math.max(0, dates.length - 7),
-  );
-  const shown = dates.slice(firstDay, firstDay + 7);
-  const first = shown[0].first,
+function init(run, grid, shore, base, spots, module) {
+  // The local picker and the world map share the same station objects.
+  const local = stations.map(([n, label, ln, la], i) => {
+    const spot = spots.find((s) => s.la === la && s.ln === ln);
+    if (spot) return spot;
+    // Nearest seaward GSHHG samples at Fire Island and Asbury Park.
+    const extra = {
+      n,
+      ln,
+      la,
+      o: [null, 344, null, 278][i],
+      r: i === 3 ? 'New Jersey, US' : 'New York, US',
+    };
+    spots.push(extra);
+    return extra;
+  });
+  const eastern = timeline(run.time);
+  let times,
+    visible = run.hour;
+  let first,
+    end,
+    mapTimes,
+    mapDays,
+    spot = local[0],
+    activeRows,
+    dayScores;
+  let chartSpot,
+    chartScores,
+    pointRequest = 0;
+  let coastPromise;
+  async function bearingFor(s) {
+    if (Number.isFinite(s.o)) return;
+    coastPromise ??= request('data/coast-points.json').catch(() => {
+      coastPromise = null;
+      return [];
+    });
+    const near = nearestSpot(await coastPromise, s.la, s.ln);
+    if (near && near.km < (spots.includes(s)?40:15)) {
+      s.o = near.spot.o;
+      s.bearingKm=near.km
+    }
+  }
+  function daysAt(s) {
+    times = hoursAt(run.time, localZone(s));
+    const dates = daysFor(times.slice(0, BASE_END + 1));
+    const start = clamp(
+      dates.findIndex((d) => d.last >= run.hour),
+      0,
+      Math.max(0, dates.length - 7),
+    );
+    const shown = dates.slice(start, start + 7);
+    first = shown[0].first;
     end = shown.at(-1).last + 1;
-  const mapTimes = times.slice(first, end),
+    mapTimes = times.slice(first, end);
     mapDays = daysFor(mapTimes);
+    visible = clamp(visible, first, end - 1);
+    setTrack();
+  }
   const bySpot = stations.map((s) =>
-    grid.hours.map((_, i) => sample(grid, (s[2] - grid.west) * 4, (grid.north - s[3]) * 4, i)),
+    hourly(grid.hours.map((_, i) => sample(grid, (s[2] - grid.west) * 4, (grid.north - s[3]) * 4, i))),
   );
-  let place = 0,
-    layer = 0,
+  let layer = params.get('layer') === 'waves' ? 1 : 0,
     weekly = false,
     pumping = false,
     source = 0,
@@ -129,7 +197,11 @@ function init(run, grid, shore, base) {
     track = one('.track'),
     canvas = one('canvas');
   const { drawCharts, movePlots } = createCharts(one('.chart'));
-  const sea = createField(canvas, grid, shore, layoutLabels);
+  const sea = isWorld
+    ? module.createWorld(canvas, base, shore, spots, chooseSpot)
+    : createField(canvas, grid, shore, layoutLabels);
+  one('.map-ratings').onpick = (i) => mapHour(first + i);
+  one('.chart .rating-line').onpick = pickChart;
   let inView = true;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let play = !reduced.matches;
@@ -150,17 +222,17 @@ function init(run, grid, shore, base) {
     one('time').dateTime = times[i].time.toISOString();
   }
   function when(i) {
-    const t = times[i];
+    const t = eastern[i];
     return [t.weekday, t.date, t.clock];
   }
-  const locations = stations.map((place, i) => {
+  const locations = (isWorld ? [] : stations).map((place, i) => {
     const btn = document.createElement('button');
     btn.className = 'port';
     btn.type = 'button';
     btn.textContent = place[1];
     btn.setAttribute('aria-label', place[0]);
     btn.addEventListener('click', () => {
-      selectStation(i);
+      chooseSpot(local[i]);
     });
     one('.labels').appendChild(btn);
     return btn;
@@ -233,7 +305,7 @@ function init(run, grid, shore, base) {
       Math.abs(ln).toFixed(2) +
       '°' +
       (ln < 0 ? 'W' : 'E');
-    const repeated = rankBook.rows[1][mode ? count - 1 + mode : visible].some((ref) => {
+    const repeated = rankBook.rows[1][mode ? count - 1 + mode : hourToIndex(visible)].some((ref) => {
       const other = mode ? ref[0] : ref;
       return other !== id && rankBook.names[other][0].replace(/, [^,]+$/, '') === label;
     });
@@ -252,19 +324,19 @@ function init(run, grid, shore, base) {
     one('.peakhead').hidden = !mode;
 
     if (mode) {
-      const a = times[mode === 1 ? 0 : count];
-      const b = times[mode === 1 ? count - 1 : times.length - 1];
+      const a = eastern[mode === 1 ? 0 : count];
+      const b = eastern[mode === 1 ? count - 1 : eastern.length - 1];
       one('time').textContent = a.date + ' – ' + b.date + '  ·  ET';
       one('time').removeAttribute('datetime');
     } else printHour(visible);
     if (!rankBook) return;
-    const result = rankBook.rows[source][mode ? count - 1 + mode : visible];
+    const result = rankBook.rows[source][mode ? count - 1 + mode : hourToIndex(visible)];
     const tbody = one('.ranktable tbody');
     const limit = 8,
       offset = page * limit;
     tbody.replaceChildren();
     result.slice(offset, offset + limit).forEach((ref, n) => {
-      const [id, k] = mode ? ref : [ref, visible];
+      const [id, k] = mode ? ref : [ref, hourToIndex(visible)];
       const [name, region] = labelOf(id);
       const [h, period, d, s, b] = rankBook.read(id, k);
       const tr = tbody.insertRow();
@@ -286,7 +358,7 @@ function init(run, grid, shore, base) {
         tr.insertCell().append(day + ' ' + date.split(' ')[1] + ' ', span(hour, 'subval'));
       }
       tr.addEventListener('click', () => {
-        openWeek(id, k);
+        openWeek(id, FORECAST_HOURS[k]);
         one('.back').focus({ preventScroll: true });
       });
     });
@@ -296,7 +368,7 @@ function init(run, grid, shore, base) {
     one('.next').disabled = offset + limit >= result.length;
     one('.ranknote').textContent =
       (source ? 'Mysto uses coastal sample points. ' : '') +
-      (mode === 2 ? 'Extended forecast · 6-hour steps · lower confidence.' : '');
+      (mode === 2 ? 'Extended forecast · 6-hour model steps · lower confidence.' : '');
     one('.ranknote').hidden = !one('.ranknote').textContent;
     one('.pending').hidden = true;
     one('.rankbody').hidden = false;
@@ -330,7 +402,12 @@ function init(run, grid, shore, base) {
       button.setAttribute('aria-label', d.weekday + ', ' + d.date);
       button.append(d.weekday, span(' ' + d.day, 'long'));
       button.onclick = () => {
-        onPick(sameHour(series, d, weekly ? cursor : visible - first));
+        const score = weekly
+          ? chartScores?.[days.indexOf(d)]
+          : pumping
+            ? null
+            : dayScores?.[days.indexOf(d)];
+        onPick(score?.i ?? sameHour(series, d, weekly ? cursor : visible - first));
         one('.quiet').textContent = (weekly ? field : track).getAttribute('aria-valuetext');
       };
       bar.append(button);
@@ -344,7 +421,9 @@ function init(run, grid, shore, base) {
   function pickChart(i) {
     cursor = clamp(i, 0, forecast.length - 1);
     if (!pumping) visible = cursor + chartStart;
-    printHour(cursor + chartStart);
+    one('time').textContent = chartTimes[cursor].label;
+    one('time').dateTime = chartTimes[cursor].time.toISOString();
+    summary(one('.chart .rating-line'), chartDays, chartScores, cursor, chartSpot);
     field.value = cursor;
     field.setAttribute('aria-valuetext', readings(forecast[cursor]));
     highlight('.chart', chartDays, cursor);
@@ -352,7 +431,9 @@ function init(run, grid, shore, base) {
   }
   function mapHour(i) {
     visible = clamp(i, first, end - 1);
-    track.value = visible - first;
+    if (pumping)
+      visible = clamp(Math.round(visible / 3) * 3, Math.ceil(first / 3) * 3, Math.floor((end - 1) / 3) * 3);
+    track.value = pumping ? visible - Math.ceil(first / 3) * 3 : visible - first;
     printHour(visible);
     highlight('.maptime', mapDays, visible - first);
     if (pumping) {
@@ -360,23 +441,79 @@ function init(run, grid, shore, base) {
       list();
       return;
     }
-    const speech = stations[place][0] + ', ' + readings(bySpot[place][visible]);
+    const speech = spot.n + ', ' + (activeRows ? readings(activeRows[visible]) : 'Loading…');
     track.setAttribute('aria-valuetext', speech);
     canvas.setAttribute(
       'aria-label',
       (layer ? 'Wave direction and height' : 'Wind direction and speed') +
-        ' off Long Island and New Jersey, north up. ' +
+        (isWorld ? ' worldwide, north up. ' : ' off New York and New Jersey. ') +
         speech,
     );
-
-    sea.show(visible, layer);
+    if (activeRows) summary(one('.map-ratings'), mapDays, dayScores, visible - first, spot);
+    one('.world').href = (isWorld ? '/' : '/world') + (layer ? '?layer=waves' : '');
+    sea.show(visible / 3, layer);
   }
-  function selectStation(i) {
-    place = i;
-    locations.forEach((el, n) => el.setAttribute('aria-pressed', String(n === place)));
-    one('.station h3').textContent = stations[place][0];
+  function rateMap() {
+    dayScores = decorateDays(one('.maptime .days'), activeRows.slice(first, end), mapTimes, mapDays, spot);
+    one('.map-ratings').hidden = pumping || weekly;
+  }
+  async function spotForecast(s) {
+    const index = local.indexOf(s);
+    if (index !== -1) return bySpot[index];
+    const path=base.slice(0,-1)
+    const data = await computeForecast(s.la, s.ln, path);
+    if(spots.includes(s)&&data.hours.every(h=>!h.swellHeightM)){
+      const nearby=await nearbyWaves(path,s.la,s.ln).catch(()=>null)
+      s.waveKm=nearby?.km
+      if(nearby)nearby.waves.forEach((wave,k)=>{
+        if(wave)Object.assign(data.hours[k],wave)
+      })
+    }
+    return hourly(
+      data.hours.map((h) => [
+        h.swellHeightM / 0.3048,
+        h.swellPeriod,
+        h.swellDir,
+        h.windSpeedMs * 2.23694,
+        h.windDir,
+      ]),
+    );
+  }
+  async function chooseSpot(s, center = false) {
+    const id = ++pointRequest;
+    spot = s;
+    activeRows = null;
+    dayScores = null;
+    const localIndex = local.indexOf(s);
+    if (isWorld) sea.highlight(s, center);
+    else locations.forEach((el, n) => el.setAttribute('aria-pressed', String(n === localIndex)));
+    one('.station h3').textContent = s.n;
+    daysAt(s);
+    one('.map-ratings').hidden = true;
+    one('.open').disabled = true;
+    one('.station .winds').textContent = '…';
+    one('.station .waves').textContent = '…';
     mapHour(visible);
-    one('.quiet').textContent = track.getAttribute('aria-valuetext');
+    try {
+      if (localIndex !== -1) activeRows = bySpot[localIndex];
+      else {
+        const [data] = await Promise.all([spotForecast(s), bearingFor(s)]);
+        if (id !== pointRequest) return;
+        activeRows = data;
+      }
+      one('.open').disabled = false;
+      if (!pumping && !weekly) {
+        rateMap();
+        mapHour(visible);
+        one('.quiet').textContent = track.getAttribute('aria-valuetext');
+      }
+    } catch (error) {
+      if (id !== pointRequest) return;
+      one('.station .winds').textContent = 'Unavailable';
+      one('.station .waves').textContent = 'Unavailable';
+      one('.quiet').textContent = 'Point forecast unavailable';
+      console.warn(error);
+    }
   }
   function layout() {
     const onMap = !weekly && !pumping;
@@ -386,6 +523,7 @@ function init(run, grid, shore, base) {
     one('.leaders').hidden = !pumping || weekly;
     one('.maptime').hidden = weekly || (pumping && mode !== 0);
     one('.motion').hidden = !onMap;
+    one('.map-ratings').hidden = !onMap || !activeRows;
     one('.directionnote').hidden = !weekly;
     one('.credit').hidden = !onMap;
     all('[data-layer]').forEach((el) =>
@@ -400,59 +538,90 @@ function init(run, grid, shore, base) {
     extended = false;
     layout();
     if (pumping) {
+      setTrack();
       mapHour(visible);
       getRankings();
     } else {
       colorKey();
-      selectStation(place);
+      if (!activeRows) chooseSpot(spot);
+      else {
+        setTrack();
+        rateMap();
+        mapHour(visible);
+        sea.fit();
+      }
     }
   }
   function redrawCharts() {
-    drawCharts(forecast, chartDays, extended ? 4 : 8, cursor);
+    drawCharts(forecast, chartDays, 24, cursor);
   }
   function openWeek(id, k) {
     pumping = id != null;
     weekly = true;
     extended = pumping && mode === 2;
-    chartStart = pumping ? (extended ? count - 1 : 0) : first;
-    const stop = pumping ? (extended ? times.length : count) : end;
-    chartTimes = times.slice(chartStart, stop);
+    chartStart = pumping ? (extended ? BASE_END : 0) : first;
+    const stop = pumping ? (extended ? times.length : BASE_END + 1) : end;
+    if (pumping) {
+      const [n, r, la, ln] = rankBook.names[id];
+      chartSpot = spots.find((s) => s.la === la && s.ln === ln) ?? { n, r, la, ln };
+    } else chartSpot = spot;
+    chartTimes = hoursAt(run.time, localZone(chartSpot)).slice(chartStart, stop);
+    one('.see-world').hidden = !pumping;
+    one('.see-world').href = pointURL(chartSpot, layer);
     chartDays = daysFor(chartTimes);
     cursor = k - chartStart;
     forecast = pumping
-      ? chartTimes.map((_, i) => rankBook.read(id, i + chartStart))
-      : bySpot[place].slice(chartStart, stop);
+      ? hourly(FORECAST_HOURS.map((_, i) => rankBook.read(id, i))).slice(chartStart, stop)
+      : activeRows.slice(chartStart, stop);
     drawDays(one('.chart .days'), chartDays, chartTimes, pickChart);
-    field.setAttribute(
-      'aria-label',
-      extended ? 'Forecast time in six-hour steps' : 'Forecast time in three-hour steps',
-    );
+    const here = chartSpot;
+    function rateChart() {
+      chartScores = decorateDays(one('.chart .days'), forecast, chartTimes, chartDays, here);
+      summary(one('.chart .rating-line'), chartDays, chartScores, cursor, here);
+    }
+    rateChart();
+    // Rankings ship compact curves. Refine the open spot with the same
+    // full-precision point data used by the map, ignoring late responses.
+    const opened = chartTimes;
+    if (pumping)
+      Promise.all([spotForecast(here).catch(() => null), bearingFor(here)]).then(([rows]) => {
+        if (!weekly || opened !== chartTimes) return;
+        if (rows) forecast = rows.slice(chartStart, stop);
+        rateChart();
+        redrawCharts();
+        pickChart(cursor);
+      });
+    field.setAttribute('aria-label', 'Hourly surf forecast');
     field.max = forecast.length - 1;
     one('.back').textContent = pumping ? '← Rankings' : '← Map';
-    one('.charthead h3').textContent = pumping
-      ? labelOf(id).filter(Boolean).join(', ')
-      : stations[place][0];
+    one('.charthead h3').textContent = pumping ? labelOf(id).filter(Boolean).join(', ') : spot.n;
     one('.directionnote').textContent = extended
-      ? 'Extended forecast · 6-hour steps'
+      ? 'Extended forecast · 6-hour model steps'
       : 'Arrows show direction of travel';
 
     layout();
     redrawCharts();
     pickChart(cursor);
   }
-  track.max = mapTimes.length - 1;
-  drawDays(one('.maptime .days'), mapDays, mapTimes, (i) => {
-    page = 0;
-    mapHour(first + i);
-  });
-  for (const day of mapDays.slice(1)) {
-    const mark = document.createElement('i');
-    mark.style.left = ((day.first - 0.5) / (mapTimes.length - 1)) * 100 + '%';
-    one('.ticks').append(mark);
+  function setTrack() {
+    one('.ticks').replaceChildren();
+    one('.maptime .days').classList.remove('rated');
+    track.max = pumping ? Math.floor((end - 1) / 3) * 3 - Math.ceil(first / 3) * 3 : mapTimes.length - 1;
+    track.step = pumping ? 3 : 1;
+    track.setAttribute('aria-label', pumping ? 'Ranking time in three-hour steps' : 'Hourly map forecast');
+    drawDays(one('.maptime .days'), mapDays, mapTimes, (i) => {
+      page = 0;
+      mapHour(first + i);
+    });
+    for (const day of mapDays.slice(1)) {
+      const mark = document.createElement('i');
+      mark.style.left = ((day.first - 0.5) / (mapTimes.length - 1)) * 100 + '%';
+      one('.ticks').append(mark);
+    }
   }
   track.addEventListener('input', () => {
     page = 0;
-    mapHour(first + track.valueAsNumber);
+    mapHour((pumping ? Math.ceil(first / 3) * 3 : first) + track.valueAsNumber);
   });
   field.addEventListener('input', () => pickChart(field.valueAsNumber));
   all('[data-layer]').forEach((b) =>
@@ -500,7 +669,21 @@ function init(run, grid, shore, base) {
   });
   document.addEventListener('visibilitychange', syncMotion);
 
+  let zoomToSpot = false;
+  if (isWorld && params.has('lat') && params.has('lon')) {
+    const la = Number(params.get('lat')),
+      ln = Number(params.get('lon'));
+    if (Math.abs(la) <= 85 && Math.abs(ln) <= 180) {
+      spot = spots.find((s) => s.la === la && s.ln === ln) ?? {
+        n: la.toFixed(2) + '°, ' + ln.toFixed(2) + '°',
+        la,
+        ln,
+      };
+      zoomToSpot = true;
+    }
+  }
   openHome(false);
+  if (zoomToSpot) sea.highlight(spot, true);
   function resize() {
     if (weekly) redrawCharts();
     else if (!pumping) sea.fit();

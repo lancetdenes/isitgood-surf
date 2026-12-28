@@ -6,6 +6,7 @@
   "outputDirectory": "public",
   "cleanUrls": true,
   "rewrites": [
+    { "source": "/world", "destination": "/" },
     { "source": "/api/buoys/:kind", "destination": "/api/buoys?kind=:kind" }
   ],
   "headers": [
