@@ -7,14 +7,12 @@ export function createCharts(container) {
   const field = container.querySelector('.probe');
   const round = (n) => Math.round(n * 100) / 100;
   let plots = [];
-  function drawCharts(data, times, week, cursor) {
+  function drawCharts(data, times, week, cursor, waveTop) {
     plots = [];
-    const w = charts[0].clientWidth,
-      h = charts[0].clientHeight;
-    if (!w || !h || !data.length) return;
+    const w = charts[0].clientWidth;
+    if (!w || !data.length) return;
     const left = 25,
       end = w - 14,
-      edge = h - 34,
       n = data.length;
     const x = (i) => round(n === 1 ? (left + end) / 2 : left + (i * (end - left)) / (n - 1));
     field.style.left = left + 'px';
@@ -33,9 +31,15 @@ export function createCharts(container) {
       (t, j) => !j || x(t.i) - x(ticks[j - 1].i) >= (t.text.length > 4 ? 42 : 28),
     );
     charts.forEach((svg, q) => {
+      const h = svg.clientHeight;
+      const edge = h - 34;
       const values = data.map((r) => r[q ? 3 : 0]);
-      const step = q ? 10 : 2;
-      const top = Math.max(step * 2, Math.ceil(Math.max(...values) / step) * step);
+      const top = q ? Math.max(20, Math.ceil(Math.max(...values) / 10) * 10) : waveTop;
+      const levelsY = q
+        ? [top, top / 2, 0]
+        : top === 12
+          ? [12, 9, 6, 3, 0]
+          : [top, (top * 2) / 3, top / 3, 0];
       const y = (v) => round(edge - ((edge - 10) * v) / top);
       const id = 'ink-' + q;
       const { levels, ink } = scales[q ? 0 : 1];
@@ -44,7 +48,7 @@ export function createCharts(container) {
         body += `<stop offset="${v / levels.at(-1)}" stop-color="${ink[i]}"/>`;
       });
       body += '</linearGradient></defs>';
-      for (const v of [top, top / 2, 0]) {
+      for (const v of levelsY) {
         body += `<text x="0" y="${y(v) + 4}" font-size="11" fill="#60676b">${v}</text>
            <path d="M${left} ${y(v)}H${end}" stroke="#e1e6e8"/>`;
       }
@@ -59,7 +63,7 @@ export function createCharts(container) {
         while (i < n && (q || values[i])) {
           path += 'L' + x(i) + ' ' + y(values[i++]);
         }
-        body += `<path d="${path}V${edge}H${x(start)}Z" fill="url(#${id})" opacity=".15"/>
+        body += `<path d="${path}V${edge}H${x(start)}Z" fill="url(#${id})" opacity="${q ? 0.15 : 0.32}"/>
           <path d="${path}" stroke="url(#${id})" stroke-width="2.2" stroke-linejoin="round" fill="none"/>`;
       }
       for (const { i, text } of visibleTicks) {

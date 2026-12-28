@@ -38,6 +38,23 @@ export function sample(grid, gx, gy, k) {
     (Math.atan2(-u, -v) / deg + 360) % 360,
   ];
 }
+// The spot inset compares offshore heights in feet across the whole visible
+// week. Keep a 12 ft reference even on small days and extend for larger seas.
+export function waveCeiling(rows) {
+  const peak = rows.reduce((max, row) => Math.max(max, row[0] || 0), 0);
+  return Math.max(12, Math.ceil(peak / 6) * 6);
+}
+
+export function waveSize(ft) {
+  if (!(ft > 0)) return '';
+  // Match the precision of the height displayed next to this label.
+  const height = Number(ft.toFixed(1));
+  if (height < 3) return 'Small';
+  if (height < 6) return 'Medium';
+  if (height < 12) return 'Large';
+  return 'Very large';
+}
+
 // Each layer uses the same thresholds for the water, direction marks,
 // legend, station readout and weekly chart. Keep the washes lighter than
 // the strokes, with extra resolution for small surf at the low end.

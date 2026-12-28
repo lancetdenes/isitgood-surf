@@ -1,12 +1,11 @@
 import { loadMapWindow } from './forecast.js';
-import { nearestSpot } from './spot-snap.js';
+import { loadShore } from './shore-snap.js';
 import { GridStore } from './grid-store.js';
 import { FORECAST_HOURS, BASE_END } from './hours.js';
 import { mixFlow } from './hourly.js';
 import { clamp } from './outlook-data.js';
 import { createField } from './outlook-field.js';
 import { normLon180 } from './coastline-shared.js';
-import { parseCoastlineBinary } from '../data/scripts/lib/coastline-binary.js';
 import { viewport, mercator, latitude, prepareRings, packRings, drawLand, flowAt } from './world-geometry.js';
 
 const priority = [
@@ -34,7 +33,7 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-export function createWorld(canvas, base, overview, spots, select) {
+export function createWorld(canvas, base, overview, spots, select, pickShore, cancelPick) {
   const root = canvas.closest('.atlas');
   const one = (s) => root.querySelector(s);
   const labels = one('.labels');
@@ -134,23 +133,7 @@ export function createWorld(canvas, base, overview, spots, select) {
   async function loadDetail() {
     requested = true;
     try {
-      const response = await fetch('assets/coastline-hires.bin');
-      if (!response.ok) return;
-      const bytes = await response.arrayBuffer();
-      if (typeof Worker === 'function') {
-        const worker = new Worker(new URL('./world-coast-worker.js', import.meta.url), { type: 'module' });
-        try {
-          detail = await new Promise((resolve, reject) => {
-            worker.onmessage = (e) => resolve(e.data);
-            worker.onerror = reject;
-            worker.postMessage(bytes, [bytes]);
-          });
-        } finally {
-          worker.terminate();
-        }
-      } else {
-        detail = packRings(prepareRings(parseCoastlineBinary(bytes)));
-      }
+      detail = (await loadShore()).rings;
       // A gesture already schedules the full redraw at its end.
       if (zoom >= 10 && !dragging) field.fit();
     } catch {
@@ -168,7 +151,7 @@ export function createWorld(canvas, base, overview, spots, select) {
       if (zoom < 2 && spot !== selected && !priority.includes(spot.n)) continue;
       const [x, y] = view.project(spot.ln, spot.la);
       if (x < 4 || y < 4 || x > view.width - 4 || y > view.height - 4) continue;
-      const title = spot.n === 'Rockaway Beach' ? 'Rockaway' : spot.n;
+      const title = spot.shore ? 'Coast' : spot.n === 'Rockaway Beach' ? 'Rockaway' : spot.n;
       const half = Math.min(title.length * (compact ? 3.25 : 3.7) + 8, view.width * 0.36);
       const cx = clamp(x, half + 2, view.width - half - 2);
       const dy = y > view.height - 35 ? -17 : 17;
@@ -191,6 +174,7 @@ export function createWorld(canvas, base, overview, spots, select) {
     labels.replaceChildren(fragment);
   }
   function go(x, y, z) {
+    cancelPick();
     zoom = clamp(z, 1, 512);
     lon = normLon180(x);
     const max = Math.max(0, 180 - (canvas.offsetHeight * 180) / (canvas.offsetWidth * zoom));
@@ -212,15 +196,13 @@ export function createWorld(canvas, base, overview, spots, select) {
       field.fit();
     }, 90);
   }
-  function choose(spot, searchResult = false, distance = null) {
+  function choose(spot, searchResult = false) {
     results.hidden = true;
     search.value = '';
-    select(spot, { focus: searchResult ? 'region' : 'nearby', distance });
+    select(spot, { focus: searchResult ? 'region' : 'nearby' });
   }
   function jump(x, y) {
-    const [ln, la] = view.unproject(x, y);
-    const nearest = nearestSpot(spots, la, ln);
-    if (nearest) choose(nearest.spot, false, nearest.km);
+    pickShore(...view.unproject(x, y));
   }
   function url(layer, i) {
     return base + (layer ? 'swell' : 'wind') + '_f' + String(FORECAST_HOURS[i]).padStart(3, '0') + '.bin';

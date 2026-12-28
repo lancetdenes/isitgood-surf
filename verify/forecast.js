@@ -67,9 +67,16 @@ async function verifyOutlook(browser) {
   assert.match(await page.locator('.keyname').innerText(), /height/);
   await page.getByRole('button',{name:'Montauk'}).click();
   assert.equal(await station.textContent(), 'Montauk');
+  const axis = page.locator('.plot').first().locator('text').first();
+  const weekMax = Number(await axis.textContent());
+  assert.ok(weekMax >= 12);
   const original = await time.innerText();
   await page.locator('.maptime .days button').nth(3).click();
   assert.notEqual(await time.innerText(),original);
+  assert.equal(Number(await axis.textContent()),weekMax,'daily height axis changed');
+  const dayHeight = await page.locator('.days [aria-pressed=true] .day-wave').innerText();
+  assert.equal(dayHeight,await page.locator('.station .waves .amount').evaluate(el=>el.firstChild.textContent));
+  assert.ok(await page.locator('.station .wave-size').isVisible());
   assert.equal(await page.locator('.map-ratings button.hour').count(),24);
   assert.equal(await page.locator('.map-ratings .rundown button').count(),3);
   await page.locator('.map-ratings .rundown button').nth(1).click();
@@ -82,12 +89,28 @@ async function verifyOutlook(browser) {
   assert.ok(await page.locator('.seamap').isVisible());
   assert.equal(await page.locator('.trends .mark').count(),2);
   await page.locator('[data-span="week"]').click();
+  assert.equal(Number(await axis.textContent()),weekMax,'weekly height axis changed');
   await page.locator('.probe').press('ArrowRight');
   const selected = await time.innerText();
   await checkLayout('charts');
   await page.locator('.close').click();
   assert.equal(await time.innerText(), selected);
+  // Off the South Shore, between named stations. Use the regional projection.
+  const point=await page.locator('canvas').evaluate(el=>{
+    const scale=Math.max(Math.min(el.clientWidth/3130,el.clientHeight/1520),el.clientHeight/3530);
+    return {x:el.clientWidth/2+((75-73.735)*1000-1970)*scale,
+            y:el.clientHeight/2+((42-40.46)*1318-1810)*scale};
+  });
+  await page.locator('canvas').click({position:point});
+  await page.locator('.coast-pin:visible').waitFor();
+  await page.locator('.trends:visible').waitFor();
+  assert.match(await station.textContent(),/^Near /);
+  assert.match(await page.locator('.region').innerText(),/40\.5\d+°N 73\.7\d+°W/);
   await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(() => [...document.querySelectorAll('.plot')].every(
+    svg => svg.viewBox.baseVal.width === svg.clientWidth && svg.viewBox.baseVal.height === svg.clientHeight));
+  const markers=await page.locator('.plot .mark').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().left));
+  assert.ok(Math.abs(markers[0] - markers[1]) < 1, 'wave and wind cursors should align on mobile');
   await checkLayout('waves-phone');
   await page.locator('.pumping').click();
   await page.locator('.destination').first().waitFor();
@@ -202,7 +225,8 @@ async function verifyOutlook(browser) {
   await page.locator('.world-status').waitFor({state:'hidden'});
   await page.locator('.seamap canvas').click({position:{x:366,y:355}})
   await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
-  assert.doesNotMatch(await station.innerText(),/°/);
+  assert.match(await station.innerText(),/^(Near |Coast$)/);
+  assert.match(await page.locator('.region').innerText(),/°[NS] .*°[EW]/);
   assert.match(await page.locator('.region').innerText(),/km from selection/);
   await page.locator('.world-status').waitFor({state:'hidden'});
   await centeredMarker();

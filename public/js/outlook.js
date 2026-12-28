@@ -1,6 +1,8 @@
 import { hourly, hoursAt } from './hourly.js';
 import { computeForecast, nearbyWaves } from './forecast.js';
 import { decorateDays, localZone, summary } from './day-ratings.js';
+import { indexShore, loadShore, nearestShore } from './shore-snap.js';
+import { packRings, prepareRings } from './world-geometry.js';
 import { nearestSpot } from './spot-snap.js';
 import { readRun } from './forecast-run.js';
 import { FORECAST_HOURS, hourToIndex, BASE_END } from './hours.js';
@@ -10,6 +12,8 @@ import {
   clamp,
   hue,
   bearing,
+  waveCeiling,
+  waveSize,
   scales,
   ramp,
   timeline,
@@ -139,7 +143,8 @@ function init(run, grid, shore, base, spots, module) {
     mapDays,
     spot = local[0],
     activeRows,
-    dayScores;
+    dayScores,
+    waveTop;
   let pointRequest = 0;
   let inspecting = false,
     fromRanking = false,
@@ -191,16 +196,52 @@ function init(run, grid, shore, base, spots, module) {
   const field = one('.probe'),
     track = one('.track'),
     canvas = one('canvas');
+  let pickID = 0,
+    fallbackShore;
+  const shoreStatus = one('.shore-status');
+  function cancelPick() {
+    pickID++;
+    shoreStatus.hidden = true;
+  }
+  async function pickShore(ln, la) {
+    const id = ++pickID;
+    shoreStatus.textContent = 'Finding shoreline…';
+    shoreStatus.hidden = false;
+    let geometry,
+      approximate = false;
+    try {
+      try {
+        geometry = await loadShore();
+      } catch {
+        // Use the same simplified coastline as the overview if detail is offline.
+        approximate = true;
+        const overview = isWorld ? shore : await request('assets/world-coast.json');
+        geometry = fallbackShore ??= indexShore(packRings(prepareRings(overview)));
+      }
+      if (id !== pickID) return;
+      const hit = nearestShore(geometry, la, ln);
+      if (!hit) throw Error('No shoreline found');
+      const coord = (v, positive, negative) => Math.abs(v).toFixed(3) + '°' + (v < 0 ? negative : positive);
+      const coordinates = coord(hit.la, 'N', 'S') + ' ' + coord(hit.ln, 'E', 'W');
+      // A name can help orient the reader, but never changes the coordinates.
+      const near = nearestSpot(spots, hit.la, hit.ln);
+      const n = near && near.km < 50 ? 'Near ' + near.spot.n : 'Coast';
+      const r = (approximate ? 'Approximate · ' : '') + coordinates;
+      chooseSpot({ ...hit, n, r, shore: true }, { distance: hit.km });
+    } catch (error) {
+      if (id !== pickID) return;
+      shoreStatus.textContent = 'Shoreline unavailable. Try again.';
+      console.warn(error);
+    }
+  }
   const { drawCharts, movePlots } = createCharts(one('.dashboard'));
   const sea = isWorld
-    ? module.createWorld(canvas, base, shore, spots, chooseSpot)
+    ? module.createWorld(canvas, base, shore, spots, chooseSpot, pickShore, cancelPick)
     : createField(canvas, grid, shore, layoutLabels);
   one('.map-ratings').onpick = (i) => mapHour(first + i);
   if (!isWorld)
     canvas.addEventListener('click', (e) => {
-      const [ln, la] = sea.unproject(e.offsetX, e.offsetY);
-      const hit = nearestSpot(local, la, ln);
-      if (hit) chooseSpot(hit.spot, { distance: hit.km });
+      pickShore(...sea.unproject(e.offsetX, e.offsetY));
     });
   let inView = true;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -243,7 +284,22 @@ function init(run, grid, shore, base, spots, module) {
     one('.labels').appendChild(btn);
     return btn;
   });
+  const coastMarker = document.createElement('button');
+  if (!isWorld) {
+    coastMarker.type = 'button';
+    coastMarker.className = 'port coast-pin';
+    coastMarker.hidden = true;
+    coastMarker.setAttribute('aria-pressed', 'true');
+    coastMarker.onclick = () => chooseSpot(spot);
+    one('.labels').append(coastMarker);
+  }
   function layoutLabels({ left, top, scale, width, height }) {
+    coastMarker.hidden = !spot.shore;
+    if (spot.shore) {
+      coastMarker.setAttribute('aria-label', spot.n);
+      coastMarker.style.left = ((spot.ln + 75) * 1000 - left) * scale + 'px';
+      coastMarker.style.top = ((42 - spot.la) * 1318 - top) * scale + 'px';
+    }
     locations.forEach((btn, i) => {
       const p = stations[i];
       const x = ((p[2] + 75) * 1000 - left) * scale;
@@ -427,6 +483,12 @@ function init(run, grid, shore, base, spots, module) {
       one('.station ' + key).replaceChildren(span(value, 'amount'), span(detail, 'detail'));
       one('.reading ' + key).textContent = text;
     }
+    if (hs) {
+      const descriptor = span(waveSize(hs), 'wave-size');
+      descriptor.title =
+        'Offshore wave height · Small under 3 ft · Medium 3 to under 6 ft · Large 6 to under 12 ft · Very large 12 ft and above';
+      one('.station .waves .amount').append(descriptor);
+    }
     one('.winds').parentElement.style.setProperty('--quantity', hue(speed));
     one('.waves').parentElement.style.setProperty('--quantity', hue(hs, true));
     return one('time').textContent + '. Wind ' + wd + '. Offshore waves ' + wv + '.';
@@ -474,6 +536,7 @@ function init(run, grid, shore, base, spots, module) {
         times.slice(plotStart, stop),
         plotWeek,
         visible - plotStart,
+        waveTop,
       );
     } else movePlots(visible - plotStart);
     field.value = visible - plotStart;
@@ -517,7 +580,9 @@ function init(run, grid, shore, base, spots, module) {
     sea.show(index, layer);
   }
   function rateMap() {
-    dayScores = decorateDays(one('.maptime .days'), activeRows.slice(first, end), mapTimes, mapDays, spot);
+    const week = activeRows.slice(first, end);
+    waveTop = waveCeiling(week);
+    dayScores = decorateDays(one('.maptime .days'), week, mapTimes, mapDays, spot, waveTop);
     plotted = null;
     one('.map-ratings').hidden = pumping;
     one('.trends').hidden = !inspecting || pumping;
@@ -525,7 +590,7 @@ function init(run, grid, shore, base, spots, module) {
   async function spotForecast(s) {
     const path = base.slice(0, -1);
     const data = await computeForecast(s.la, s.ln, path);
-    if (spots.includes(s) && data.hours.every((h) => !h.swellHeightM)) {
+    if ((s.shore || spots.includes(s)) && data.hours.every((h) => !h.swellHeightM)) {
       const nearby = await nearbyWaves(path, s.la, s.ln).catch(() => null);
       s.waveKm = nearby?.km;
       if (nearby)
@@ -544,6 +609,7 @@ function init(run, grid, shore, base, spots, module) {
     );
   }
   async function chooseSpot(s, { focus = 'nearby', inspect = true, distance, rankedRows } = {}) {
+    cancelPick();
     const id = ++pointRequest;
     if (pumping && inspect) {
       rankHour = visible;
@@ -568,7 +634,10 @@ function init(run, grid, shore, base, spots, module) {
     if (localRows && end <= localRows.length) activeRows = localRows;
     layout();
     if (isWorld) sea.highlight(s, inspect ? focus : null);
-    else locations.forEach((el, n) => el.setAttribute('aria-pressed', String(n === localIndex)));
+    else {
+      locations.forEach((el, n) => el.setAttribute('aria-pressed', String(n === localIndex)));
+      sea.fit();
+    }
     one('.station .winds').textContent = '…';
     one('.station .waves').textContent = '…';
     one('.station .grade').textContent = '…';
@@ -634,6 +703,7 @@ function init(run, grid, shore, base, spots, module) {
     });
   }
   function rankings(returning = false) {
+    cancelPick();
     if (!isWorld) {
       const query = new URLSearchParams({ rankings: 1, hour: visible });
       if (layer) query.set('layer', 'waves');
@@ -702,6 +772,7 @@ function init(run, grid, shore, base, spots, module) {
     one('.close').focus({ preventScroll: true });
   });
   one('.close').addEventListener('click', () => {
+    cancelPick();
     inspecting = fromRanking = false;
     layout();
     sea.fit();

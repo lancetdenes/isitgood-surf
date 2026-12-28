@@ -13,6 +13,8 @@ import {
   hue,
   tint,
   scales,
+  waveSize,
+  waveCeiling,
 } from '../outlook-data.js';
 
 test('Bight interpolation masks land and averages directions across north', () => {
@@ -82,4 +84,22 @@ test('both demo products decode for all core times and both ranking windows', ()
   assert.throws(() => unpack(data), /Incomplete/);
   grid.cells[0].pop();
   assert.throws(() => validateGrid(grid), /Incomplete/);
+});
+
+test('inset uses absolute offshore size bands and a shared week ceiling with headroom for big swell', () => {
+  assert.deepEqual([0, 1.2, 2.9, 3, 5.9, 6, 11.9, 12, 25].map(waveSize), [
+    '',
+    'Small',
+    'Small',
+    'Medium',
+    'Medium',
+    'Large',
+    'Large',
+    'Very large',
+    'Very large',
+  ]);
+  assert.equal(waveCeiling([[0], [2], [3.1]]), 12);
+  assert.equal(waveCeiling([[2], [11.9]]), 12);
+  assert.equal(waveCeiling([[2], [14.2]]), 18);
+  assert.equal(waveCeiling([[26.5], [3.1]]), 30);
 });

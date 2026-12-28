@@ -1,4 +1,4 @@
-import { bearing } from './outlook-data.js';
+import { bearing, hue } from './outlook-data.js';
 import sun from '../vendor/suncalc/suncalc.js';
 import tzlookup from '../vendor/tz-lookup/tz.js';
 import { rateSwell, rateWind, rateOverall, overallRating } from './ratings.js';
@@ -53,6 +53,8 @@ export function bestDay(rows, times, day, spot) {
 }
 function label(score) {
   const text = overallRating(score).label;
+  // A low quality score can come from wind or swell direction even in big seas.
+  if (text === 'Flat') return 'Bad';
   return text === 'Marginal' ? 'Weak' : text;
 }
 // Preserve the grade at rounding boundaries (e.g. Fair ends below 6.5).
@@ -79,7 +81,7 @@ function button(el, h) {
   if (h.frame) b.style.setProperty('--tone', tone(h.frame.score));
   return b;
 }
-export function decorateDays(bar, rows, times, days, spot) {
+export function decorateDays(bar, rows, times, days, spot, waveTop) {
   const daily = days.map((d) => bestDay(rows, times, d, spot));
   bar.classList.add('rated');
   bar.querySelectorAll('button').forEach((b, i) => {
@@ -90,9 +92,20 @@ export function decorateDays(bar, rows, times, days, spot) {
     mark.style.setProperty('--tone', best ? tone(score) : '#aaa');
     mark.style.setProperty('--value', best ? Math.max(5, score * 10) + '%' : '0%');
     if (best) mark.append(textNode('span', ' ' + displayScore(score), 'score-number'));
+    // The height and grade describe the same hour, even if bigger waves
+    // arrive later under worse wind. Leave an unrated hour blank.
+    const height = best?.row[0];
+    const wave = textNode('span', height ? height.toFixed(1) + ' ft' : '—', 'day-wave');
+    if (height) {
+      wave.style.setProperty('--wave-height', (height / waveTop) * 100 + '%');
+      wave.style.setProperty('--wave-color', hue(height, true));
+    }
+    b.querySelector('.day-wave')?.remove();
     b.querySelector('.day-score')?.remove();
-    b.append(mark);
-    b.title = best ? scoreText(best) + ' · Best at ' + best.time.clock : 'Rating unavailable';
+    b.append(wave, mark);
+    b.title = best
+      ? scoreText(best) + ' · Best at ' + best.time.clock + ' · ' + wave.textContent + ' offshore'
+      : 'Rating unavailable';
     b.setAttribute('aria-label', date + ', ' + b.title);
   });
   return daily;
@@ -171,7 +184,7 @@ function buildDay(el, day, spot) {
       'div',
       (spot.waveKm ? 'Waves sampled ' + Math.round(spot.waveKm) + ' km away. ' : '') +
         (spot.bearingKm ? 'Coast direction estimated ' + Math.round(spot.bearingKm) + ' km away. ' : '') +
-        'Each rating shows the best hour for that day or period. * Estimated between ' +
+        'Daily heights and ratings use the best-rated hour. * Estimated between ' +
         step +
         '-hour forecasts.',
       'score-note',

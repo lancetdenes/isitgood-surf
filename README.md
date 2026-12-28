@@ -8,10 +8,19 @@ publishes to Cloudflare R2. The public manifest selects the current cycle.
 The homepage opens the world map of wind and offshore waves. The old
 `/world` link still works. [New York](https://isitgood-surf.vercel.app/new-york)
 opens the regional Bight view. Both maps show hourly spot ratings and
-three daily summaries. A map click selects the nearest named break, or the
-nearest of the four regional stations in New York. The forecast stays beside
-the map on wider screens and below it on phones. Day and week plots share
-the same cursor as the map. Spot views use local time.
+three daily summaries. A click on the map projects onto the nearest ocean
+shoreline between GSHHG vertices. A nearby name provides context only.
+Selecting a name or ranked row still opens that exact break. The world map
+and New York share the same detailed coastline download and segment index.
+
+The forecast stays beside the map on wider screens and below it on phones.
+Day and week plots share a cursor with the map. Both use one wave scale for
+the whole visible week, with a 12 ft minimum ceiling and 6 ft increments
+above that. Each day lists the offshore height at its best-rated local hour.
+The inset describes offshore waves as Small under 3 ft, Medium from 3 to
+under 6 ft, Large from 6 to under 12 ft and Very large from 12 ft up.
+These are display bands for offshore height. Breaking surf heights can differ.
+Spot views use local time.
 Where it’s pumping previews a ranked coast on the map. Selecting a result
 opens its exact location and model hour, including next week’s peaks.
 Weekly ranking tables label peaks in Eastern time. See the
