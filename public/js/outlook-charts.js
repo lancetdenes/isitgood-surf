@@ -1,4 +1,4 @@
-import { levels, stops } from './outlook-data.js';
+import { scales } from './outlook-data.js';
 export function createCharts(container) {
   const charts = [...container.querySelectorAll('.plot')],
     field = container.querySelector('.probe');
@@ -47,16 +47,17 @@ export function createCharts(container) {
       const values = forecast.map((r) => r[q ? 3 : 0]);
       const d = curve(values, x, y);
       const ink = 'rw-hue-' + q;
+      const { levels, ink: colors } = scales[q ? 0 : 1];
       let body =
         '<defs><linearGradient id="' +
         ink +
         '" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="' +
         edge +
         '" y2="' +
-        y(q ? 40 : 12) +
+        y(levels.at(-1)) +
         '">' +
         levels
-          .map((v, i) => '<stop offset="' + v + '" stop-color="rgb(' + stops[i].join(',') + ')"/>')
+          .map((v, i) => '<stop offset="' + v / levels.at(-1) + '" stop-color="' + colors[i] + '"/>')
           .join('') +
         '</linearGradient><clipPath id="' +
         id +
@@ -133,10 +134,7 @@ export function createCharts(container) {
           i >= p.arrows.length * p.stride && k === p.arrows.length - 1 ? i : k * p.stride + (i % p.stride);
         a.style.display = !p.q && !forecast[at][0] ? 'none' : '';
         const rot = forecast[at][p.q ? 4 : 2] + 180;
-        a.setAttribute(
-          'transform',
-          'translate(' + fix(p.x(at)) + ' ' + (p.h - 15) + ') rotate(' + rot + ')',
-        );
+        a.setAttribute('transform', 'translate(' + fix(p.x(at)) + ' ' + (p.h - 15) + ') rotate(' + rot + ')');
         a.setAttribute('stroke', at === i ? '#000' : '#757575');
         a.setAttribute('stroke-width', at === i ? '2' : '1.35');
       });

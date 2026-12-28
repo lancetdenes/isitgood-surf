@@ -24,7 +24,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/world', (req,res) => res.sendFile(path.join(__dirname,'public','index.html')));
+app.get(['/world', '/new-york'], (req,res) => res.sendFile(path.join(__dirname,'public','index.html')));
 
 // Serve static frontend
 app.use(express.static(path.join(__dirname, 'public')));

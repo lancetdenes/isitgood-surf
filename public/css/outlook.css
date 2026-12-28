@@ -560,15 +560,22 @@
 }
 #ny-coast .ramp {
   width: clamp(202px, 32cqw, 340px);
-  height: 5px;
+  height: 9px;
   margin: 0 8px;
   border-radius: 0;
   position: relative;
 }
+#ny-coast .ramp::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--ink-ramp);
+}
 #ny-coast .ramp span {
   position: absolute;
   transform: translateX(-50%);
-  top: 7px;
+  top: 11px;
   font-size: 12px;
   line-height: 1.2;
 }

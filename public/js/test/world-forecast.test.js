@@ -61,3 +61,45 @@ test('world projects across the dateline and keeps wrapped coastlines continuous
   assert.equal(ring.right - ring.left, 2);
   assert.deepEqual(flowAt({ interpolate: () => [0, 10] }, 0, 1, 0).slice(0, 2), [0, -1]);
 });
+
+test('a zoomed forecast reuses one bounded crop for both layers and the whole week', async (t) => {
+  const { openSync, readSync, closeSync } = await import('node:fs');
+  const { loadMapWindow, computeForecast } = await import('../forecast.js');
+  const fd = openSync(new URL('../../../data/demo/points.bin', import.meta.url), 'r');
+  t.after(() => closeSync(fd));
+  let reads = 0,
+    bytes = 0;
+  t.mock.method(globalThis, 'fetch', async (url, { headers }) => {
+    const [, a, b] = headers.Range.match(/^bytes=(\d+)-(\d+)$/);
+    const chunk = Buffer.alloc(Number(b) - Number(a) + 1);
+    readSync(fd, chunk, 0, chunk.length, Number(a));
+    reads++;
+    bytes += chunk.length;
+    return new Response(chunk, { status: 206 });
+  });
+  const root = 'https://fixture.invalid/demo';
+  for (const x of [-122.4, 0.1, 179.9]) {
+    const v = viewport(1080, 548, x, 37.5, 32);
+    bytes = 0;
+    const crop = await loadMapWindow(root + '/points.bin', v);
+    assert.ok(bytes < 1801000);
+    assert.ok(crop.covers(v));
+    assert.ok(crop.covers(viewport(1080, 548, x, 37.5, 64)));
+    assert.ok(!crop.covers(viewport(1080, 548, x, 37.5, 1)));
+    for (const px of [0, 540, 1080]) {
+      const [lon, lat] = v.unproject(px, 300);
+      const point = await computeForecast(lat, lon, root);
+      const before = reads;
+      for (const i of [0, 7, 56]) {
+        const wind = flowAt(crop.grid(i, 0), 0, crop.unwrap(lon), lat);
+        const waves = flowAt(crop.grid(i, 1), 1, crop.unwrap(lon), lat);
+        assert.ok(Math.abs(wind[2] - point.hours[i].windSpeedMs * 2.23694) < 0.001);
+        assert.ok(Math.abs(waves[2] * 0.3048 - point.hours[i].swellHeightM) < 0.001);
+      }
+      assert.equal(reads, before);
+    }
+  }
+  const before = reads;
+  assert.equal(await loadMapWindow(root + '/points.bin', viewport(1080, 548, 0, 0, 1)), null);
+  assert.equal(reads, before);
+});

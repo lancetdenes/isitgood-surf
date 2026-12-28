@@ -1,5 +1,6 @@
+import { loadMapWindow } from './forecast.js';
 import { GridStore } from './grid-store.js';
-import { FORECAST_HOURS } from './hours.js';
+import { FORECAST_HOURS, BASE_END } from './hours.js';
 import { mixFlow } from './hourly.js';
 import { clamp } from './outlook-data.js';
 import { createField } from './outlook-field.js';
@@ -63,29 +64,80 @@ export function createWorld(canvas, base, overview, spots, select) {
     selected;
   let data,
     mode,
-    target = '',
+    target,
+    latestGlobal,
+    region,
+    regionTimer,
+    regionRequest,
     timer,
     redraw,
     finish,
-    dragging = false;
+    dragging = false,
+    scrubbing = false,
+    settle,
+    prefetch;
   const candidates = [...spots].sort(
     (a, b) => (priority.indexOf(a.n) + 1 || 100) - (priority.indexOf(b.n) + 1 || 100),
   );
   const field = createField(canvas, null, null, null, {
     draw(pen, width, height) {
       view = viewport(width, height, lon, lat, zoom);
-      drawLand(pen, zoom >= 10 && detail && !dragging ? detail : coarse, view);
+      drawLand(pen, zoom >= 10 && detail ? detail : coarse, view, dragging);
       markSpots();
       if (zoom >= 8 && !requested) loadDetail();
+      if (data?.region && !data.region.covers(view)) {
+        // Never repeat a regional crop across a wider viewport.
+        data = latestGlobal?.layer === mode ? latestGlobal : null;
+        status.hidden = false;
+        status.textContent = 'Updating map…';
+        const previous = target;
+        queueMicrotask(() => {
+          if (previous === target) show(previous.index, previous.layer, true);
+        });
+      }
+      canvas.dataset.cache = region?.covers(view) ? 'week' : 'frames';
+      if (!dragging) prepareWindow();
     },
-    ready: () => data && !dragging,
+    ready: () => !!data,
+    moving: () => dragging || scrubbing,
     size: () => clamp(0.73 + Math.log2(zoom) * 0.055, 0.73, 1),
     flow: (x, y) => {
-      const coord = view.unproject(x, y);
+      // Streamlines start outside the screen. Hold the edge vector there
+      // instead of wrapping a cropped grid around its own longitude seam.
+      const coord = data.region
+        ? view.unproject(clamp(x, 0, view.width), clamp(y, 0, view.height))
+        : view.unproject(x, y);
+      if (data.region) coord[0] = data.region.unwrap(coord[0]);
       const a = flowAt(data.grids[0], mode, ...coord);
       return data.f ? mixFlow(a, flowAt(data.grids[1], mode, ...coord), data.f, mode) : a;
     },
   });
+  function allowsPrefetch() {
+    const connection = navigator.connection;
+    return !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
+  }
+  function prepareWindow() {
+    clearTimeout(regionTimer);
+    if (zoom < 32 || !allowsPrefetch() || region?.covers(view) || regionRequest) return;
+    regionTimer = setTimeout(async () => {
+      if (document.hidden || !canvas.offsetWidth) return;
+      const controller = new AbortController();
+      regionRequest = controller;
+      try {
+        const next = await loadMapWindow(base + 'points.bin', view, controller.signal);
+        if (controller.signal.aborted || !next?.covers(view)) return;
+        region = next;
+        canvas.dataset.cache = 'week';
+        clearTimeout(prefetch);
+        if (!status.hidden) show(target.index, target.layer, true);
+      } catch {
+        // A failed or interrupted optional crop leaves global grids usable.
+        controller.abort();
+      } finally {
+        if (regionRequest === controller) regionRequest = null;
+      }
+    }, 380);
+  }
   async function loadDetail() {
     requested = true;
     try {
@@ -138,9 +190,15 @@ export function createWorld(canvas, base, overview, spots, select) {
     lat = latitude(clamp(mercator(y), -max, max));
     one('.minus').disabled = zoom <= 1;
     one('.plus').disabled = zoom >= 512;
+    clearTimeout(regionTimer);
+    regionRequest?.abort();
+    regionRequest = null;
     dragging = true;
-    cancelAnimationFrame(redraw);
-    redraw = requestAnimationFrame(field.fit);
+    if (!redraw)
+      redraw = requestAnimationFrame(() => {
+        redraw = 0;
+        field.fit();
+      });
     clearTimeout(finish);
     finish = setTimeout(() => {
       dragging = false;
@@ -159,45 +217,87 @@ export function createWorld(canvas, base, overview, spots, select) {
     const [ln, la] = view.unproject(x, y);
     choose({ n: pointName(ln, la), ln, la });
   }
-  function show(index, layer) {
-    const key = layer + ':' + index;
-    if (key === target) {
-      if (canvas.offsetWidth !== view?.width) field.fit();
+  function url(layer, i) {
+    return base + (layer ? 'swell' : 'wind') + '_f' + String(FORECAST_HOURS[i]).padStart(3, '0') + '.bin';
+  }
+  function warm(index, layer) {
+    if (!allowsPrefetch()) return;
+    // Keep the two adjacent native times warm. A jump cancels queued work.
+    prefetch = setTimeout(() => {
+      if (document.hidden || !canvas.offsetWidth || zoom >= 32) return;
+      for (const i of [Math.ceil(index) + 1, Math.floor(index) - 1]) {
+        if (FORECAST_HOURS[i] <= BASE_END && !store.has(url(layer, i))) store.load(url(layer, i), 1);
+      }
+    }, 500);
+  }
+  function show(index, layer, force = false) {
+    if (!force && index === target?.index && layer === target.layer) {
+      if (canvas.offsetWidth !== view?.width || canvas.offsetHeight !== view?.height) field.fit();
       return;
     }
-    const steps = [...new Set([Math.floor(index), Math.ceil(index)])];
-    const files = steps.map(
-      (i) => base + (layer ? 'swell' : 'wind') + '_f' + String(FORECAST_HOURS[i]).padStart(3, '0') + '.bin',
-    );
-    const wait = target && files.some((file) => !store.has(file));
-    target = key;
-    mode = layer;
-    data = null;
+    const low = Math.floor(index);
+    const steps = index === low ? [low] : [low, low + 1];
+    const files = steps.map((i) => url(layer, i));
+    const sameLayer = data && mode === layer;
     clearTimeout(timer);
-    field.show(index, layer);
+    clearTimeout(prefetch);
+    clearTimeout(settle);
+    store.cancelPrefetch();
+    const request = { index, layer };
+    target = request;
+    scrubbing = false;
+    function present(grids, fast, crop = null) {
+      data = { grids, f: index - low, layer, region: crop };
+      if (!crop) latestGlobal = data;
+      mode = layer;
+      scrubbing = fast;
+      status.hidden = true;
+      field.show(index, layer);
+      if (fast)
+        settle = setTimeout(() => {
+          scrubbing = false;
+          field.show(index, layer);
+        }, 105);
+      if (!crop) warm(index, layer);
+    }
+    if (region?.covers(view)) {
+      return present(
+        steps.map((i) => region.grid(i, layer)),
+        true,
+        region,
+      );
+    }
+    if (files.every((file) => store.has(file))) {
+      const grids = files.map((file) => store.peek(file));
+      if (grids.every(Boolean)) return present(grids, !!sameLayer);
+    }
+    // Keep the last field visible, explicitly marked, until the next time
+    // arrives. Never display wind as waves or a failed fetch as calm water.
     status.hidden = false;
-    status.textContent = layer ? 'Loading waves…' : 'Loading wind…';
-    timer = setTimeout(
-      async () => {
-        const grids = await Promise.all(files.map((file) => store.load(file)));
-        if (key !== target) return;
-        if (grids.some((grid) => !grid)) {
-          status.textContent = 'Map data unavailable. ';
-          const retry = document.createElement('button');
-          retry.textContent = 'Refresh';
-          retry.onclick = () => location.reload();
-          status.append(retry);
-          return;
-        }
-        data = { grids, f: index - steps[0] };
-        status.hidden = true;
-        field.show(index, layer);
-      },
-      wait ? 150 : 0,
-    );
+    status.textContent = sameLayer ? 'Updating map…' : layer ? 'Loading waves…' : 'Loading wind…';
+    if (!sameLayer) {
+      data = null;
+      mode = layer;
+      field.show(index, layer);
+    }
+    async function load() {
+      const grids = await Promise.all(files.map((file) => store.load(file, -1)));
+      if (target !== request) return;
+      if (grids.every(Boolean)) return present(grids, false);
+      data = null;
+      field.show(index, layer);
+      status.textContent = 'Map data unavailable. ';
+      const retry = document.createElement('button');
+      retry.textContent = 'Refresh';
+      retry.onclick = () => location.reload();
+      status.append(retry);
+    }
+    if (sameLayer) timer = setTimeout(load, 60);
+    else load();
   }
   function zoomAt(x, y, z) {
-    const [anchorX, anchorY] = view.unproject(x, y);
+    // Wheel events may arrive several times before the next frame.
+    const [anchorX, anchorY] = viewport(view.width, view.height, lon, lat, zoom).unproject(x, y);
     const scale = (view.width * clamp(z, 1, 512)) / 360;
     go(
       anchorX - (x - view.width / 2) / scale,

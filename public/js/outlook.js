@@ -10,8 +10,8 @@ import {
   clamp,
   hue,
   bearing,
-  stops,
-  levels,
+  scales,
+  ramp,
   timeline,
   daysFor,
   sameHour,
@@ -30,16 +30,18 @@ const stations = [
   ['Asbury Park', 'Asbury Park', -73.99, 40.22],
 ];
 
-const isWorld = location.pathname === '/world';
+const isWorld = !/^\/new-york\/?$/.test(location.pathname);
 const params = new URLSearchParams(location.search);
+one('.notice a').href = location.href;
 if (isWorld) {
-  one('.world').textContent = 'New York';
-  one('.world').href = '/';
-  one('.notice a').href = location.href;
   one('.world-nav').hidden = false;
   one('.coastpage').classList.add('global');
   one('canvas').tabIndex = 0;
   document.title = 'World map — Is It Good?';
+} else {
+  one('.world').textContent = 'World map';
+  one('.world').href = '/';
+  document.title = 'New York — Is It Good?';
 }
 function pointURL(spot, layer) {
   const url = new URL('/world', location.href);
@@ -206,14 +208,12 @@ function init(run, grid, shore, base, spots, module) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let play = !reduced.matches;
   function colorKey() {
-    const ticks = layer ? [0, 3, 6, 9, 12] : [0, 10, 20, 30, 40];
+    const { ticks, wash, ink, levels } = scales[layer];
     one('.keyname').textContent = layer ? 'Wave height (ft)' : 'Wind speed (mph)';
-    one('.ramp').style.background =
-      'linear-gradient(to right,' +
-      levels.map((t, i) => 'rgb(' + stops[i].join(',') + ') ' + t * 100 + '%').join(',') +
-      ')';
+    one('.ramp').style.background = ramp(wash, levels);
+    one('.ramp').style.setProperty('--ink-ramp', ramp(ink, levels));
     one('.ramp').innerHTML = ticks
-      .map((v, i) => '<span style="left:' + i * 25 + '%">' + v + (i === 4 ? '+' : '') + '</span>')
+      .map((v, i) => '<span style="left:' + v / levels.at(-1) * 100 + '%">' + v + (i === ticks.length - 1 ? '+' : '') + '</span>')
       .join('');
   }
 
@@ -450,7 +450,7 @@ function init(run, grid, shore, base, spots, module) {
         speech,
     );
     if (activeRows) summary(one('.map-ratings'), mapDays, dayScores, visible - first, spot);
-    one('.world').href = (isWorld ? '/' : '/world') + (layer ? '?layer=waves' : '');
+    one('.world').href = (isWorld ? '/new-york' : '/') + (layer ? '?layer=waves' : '');
     sea.show(visible / 3, layer);
   }
   function rateMap() {
@@ -548,7 +548,6 @@ function init(run, grid, shore, base, spots, module) {
         setTrack();
         rateMap();
         mapHour(visible);
-        sea.fit();
       }
     }
   }

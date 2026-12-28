@@ -13,7 +13,9 @@
  * layout it produces.
  */
 import { haversineKm } from './spot-snap.js';
-import { N_STEPS } from './hours.js';
+import { N_STEPS, FORECAST_HOURS } from './hours.js';
+import { Grid } from './grid.js';
+import { normLon180 } from './coastline-shared.js';
 
 const TO_RAD = Math.PI / 180;
 const TO_DEG = 180 / Math.PI;
@@ -71,9 +73,11 @@ export function detectCoastFromGrid(grid, lon, lat) {
  */
 const _metaCache = new Map();
 
-async function fetchRange(url, offset, length) {
+async function fetchRange(url, offset, length, cancel) {
   const end = offset + length - 1;
-  const resp = await fetch(url, { signal: AbortSignal.timeout?.(20000), headers: { Range: `bytes=${offset}-${end}` } });
+  const timeout = AbortSignal.timeout?.(20000);
+  const signal = cancel && timeout && AbortSignal.any ? AbortSignal.any([cancel, timeout]) : cancel || timeout;
+  const resp = await fetch(url, { signal, headers: { Range: `bytes=${offset}-${end}` } });
   // Require a true partial response: an intermediary that ignores Range and
   // answers 200 with the full ~600 MB cube would otherwise be decoded as if
   // its header/hour-table bytes were forecast values.
@@ -336,4 +340,63 @@ export async function nearbyWaves(runPath, lat, lon, maxKm = 50) {
     }
   }
   return best;
+}
+
+// When zoomed in, all forecast times for the visible cells are cheaper
+// than even one global layer. Read contiguous row ranges from the existing
+// point cube, with a small margin so nearby pans can reuse the result.
+export async function loadMapWindow(url, view, signal) {
+  const meta = await loadCubeMeta(url);
+  const {nx, ny, lo1, la1, dx, dy, hours, scales, dataOffset, cellBytes} = meta;
+  if (hours.length !== N_STEPS || hours.some((hour, i) => hour !== FORECAST_HOURS[i])) return null;
+  const north = v => v.unproject(0, 0)[1];
+  const south = v => v.unproject(0, v.height)[1];
+  const i0 = Math.floor((view.left - lo1) / dx) - 2;
+  const j0 = Math.max(0, Math.floor((la1 - north(view)) / dy) - 1);
+  const cols = Math.ceil((view.left + view.width / view.scale - lo1) / dx) + 3 - i0;
+  const rows = Math.min(ny, Math.ceil((la1 - south(view)) / dy) + 2) - j0;
+  if (rows < 2 || rows > 32 || cols >= nx || rows * cols * cellBytes > 1800000) return null;
+
+  const raw = new Int16Array(rows * cols * cellBytes / 2);
+  let next = 0;
+  async function readRows() {
+    while (next < rows) {
+      const row = next++;
+      for (let col = 0; col < cols;) {
+        signal?.throwIfAborted();
+        // A viewport crossing the cube's longitude seam needs two ranges.
+        const i = ((i0 + col) % nx + nx) % nx;
+        const count = Math.min(cols - col, nx - i);
+        const offset = dataOffset + ((j0 + row) * nx + i) * cellBytes;
+        const bytes = await fetchRange(url, offset, count * cellBytes, signal);
+        raw.set(new Int16Array(bytes), (row * cols + col) * cellBytes / 2);
+        col += count;
+      }
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(rows, 4)}, readRows));
+  const west = lo1 + i0 * dx, top = la1 - j0 * dy;
+  const unwrap = lon => view.lon + normLon180(lon - view.lon);
+  const header = {nx: cols, ny: rows, lo1: west, la1: top, dx, dy};
+  return {
+    unwrap,
+    covers(v) {
+      const left = unwrap(v.left);
+      return left >= west && left + v.width / v.scale < west + (cols - 1) * dx &&
+        north(v) <= top && south(v) > top - (rows - 1) * dy;
+    },
+    // Decode only the one or two frames in use. The standard Grid keeps
+    // wind vectors, swell wrap and coastal masking identical to the world.
+    grid(index, layer) {
+      const params = layer ? [P_H, P_DIR, P_PERIOD] : [P_U, P_V];
+      return new Grid(header, params.map(p => {
+        const {scale, offset} = scales[p];
+        const plane = new Float32Array(cols * rows);
+        for (let i = 0; i < plane.length; i++) {
+          plane[i] = raw[i * cellBytes / 2 + index * N_PARAMS + p] * scale + offset;
+        }
+        return plane;
+      }));
+    },
+  };
 }

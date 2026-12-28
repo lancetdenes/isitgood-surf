@@ -44,6 +44,11 @@ async function verifyOutlook(browser) {
   assert.equal(await page.locator('.maptime .days button').count(), 7);
   console.log('Homepage', await time.innerText(), await page.locator('.readout').innerText());
   if (!local) assert.match(await page.locator('.station .waves').innerText(), /ft/);
+  await page.locator('.global .seamap').waitFor();
+  await page.locator('.world-status').waitFor({state:'hidden'});
+  await page.getByRole('link',{name:'New York'}).click();
+  await page.locator('.station .winds').waitFor();
+  assert.equal(new URL(page.url()).pathname,'/new-york');
   await page.locator('.motion').click();
   await checkLayout('wind');
   await page.getByRole('button',{name:'Waves',exact:true}).click();
@@ -96,13 +101,18 @@ async function verifyOutlook(browser) {
   assert.equal(await page.locator('.maptime .day-score').count(),7);
   await page.locator('.world').click();
   await page.locator('.global .seamap').waitFor();
+  assert.equal(new URL(page.url()).pathname,'/');
   await page.locator('.world-status').waitFor({state:'hidden'});
   await checkLayout('world-small');
   await page.setViewportSize({width:1280,height:900});
   await page.locator('.motion').click();
   await checkLayout('world-desktop');
+  const ramp = page.locator('.ramp');
+  const windColor = await ramp.evaluate(el => el.style.background);
   await page.getByRole('button',{name:'Waves',exact:true}).click();
   await page.locator('.world-status').waitFor({state:'hidden'});
+  assert.notEqual(await ramp.evaluate(el => el.style.background), windColor);
+  assert.match(await ramp.innerText(), /20\+/);
   await checkLayout('world-waves');
   await page.getByRole('button',{name:'Pipeline',exact:true}).click();
   await page.locator('.station .open:enabled').waitFor();
@@ -115,6 +125,31 @@ async function verifyOutlook(browser) {
   assert.equal(await station.textContent(),'Mavericks');
   await page.locator('.plus').click();
   await page.locator('.minus').click();
+  // At spot zoom the visible area should have both layers for the full week.
+  await page.locator('canvas[data-cache="week"]').waitFor();
+  const scrub = await page.evaluate(async () => {
+    const slider = document.querySelector('.track');
+    const status = document.querySelector('.world-status');
+    const labels = document.querySelector('.labels').firstElementChild;
+    let loads = 0;
+    const timings = [];
+    for (const layer of [0, 1]) {
+      document.querySelector('[data-layer="' + layer + '"]').click();
+      for (const hour of [11, 43, 69, 85, 117, 140, 3, 1]) {
+        const start = performance.now();
+        slider.value = hour;
+        slider.dispatchEvent(new Event('input'));
+        if (!status.hidden) loads++;
+        await new Promise(requestAnimationFrame);
+        timings.push(Math.round(performance.now() - start));
+      }
+    }
+    return {loads, stableLabels: labels === document.querySelector('.labels').firstElementChild,
+            median: timings.sort((a,b) => a-b)[Math.floor(timings.length / 2)]};
+  });
+  assert.equal(scrub.loads, 0, 'zoomed scrubbing requested another forecast');
+  assert.ok(scrub.stableLabels, 'changing hours rebuilt the map');
+  console.log('Zoomed scrubbing', scrub);
   await page.locator('.maptime .days button').nth(2).click();
   await page.locator('.world-status').waitFor({state:'hidden'});
   await checkLayout('world-zoom');
@@ -123,7 +158,9 @@ async function verifyOutlook(browser) {
   await checkLayout('world-week');
   await page.locator('.back').click();
   await page.locator('.reset').click();
-  await page.locator('.minus:disabled').waitFor()
+  await page.locator('.minus:disabled').waitFor();
+  await page.getByRole('button',{name:'Pipeline',exact:true}).waitFor();
+  await page.locator('.world-status').waitFor({state:'hidden'});
   await page.locator('.seamap canvas').click({position:{x:366,y:355}})
   await page.locator('.station .open:enabled').waitFor();
   assert.match(await station.innerText(),/°/);

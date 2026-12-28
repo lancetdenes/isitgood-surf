@@ -11,6 +11,8 @@ import {
   sameHour,
   bearing,
   hue,
+  tint,
+  scales,
 } from '../outlook-data.js';
 
 test('Bight interpolation masks land and averages directions across north', () => {
@@ -25,7 +27,26 @@ test('Bight interpolation masks land and averages directions across north', () =
   assert.equal(bearing(dir), 'N');
   assert.equal(bearing(from), 'W');
   assert.ok(Math.abs(speed - 2.23694) < 0.001);
-  assert.equal(hue(6, true), hue(20, false));
+});
+
+test('wind and waves use separate scales with matching legends and bounded extremes', () => {
+  assert.notEqual(hue(6, true), hue(20, false));
+  assert.notDeepEqual(tint(6, true), tint(20, false));
+  assert.notDeepEqual(tint(18, true), tint(12, true));
+  for (const [layer, { levels, ticks, ink, wash }] of scales.entries()) {
+    const rgb = (hex) =>
+      hex
+        .slice(1)
+        .match(/../g)
+        .map((c) => parseInt(c, 16));
+    assert.equal(ticks.at(-1), levels.at(-1));
+    levels.forEach((v, i) => {
+      assert.deepEqual(tint(v, layer), rgb(wash[i]));
+      assert.equal(hue(v, layer), 'rgb(' + rgb(ink[i]).join(',') + ')');
+    });
+    assert.equal(hue(100, layer), hue(levels.at(-1), layer));
+    assert.deepEqual(tint(-1, layer), tint(0, layer));
+  }
 });
 
 test('calendar handles partial days, the year boundary and Eastern daylight time', () => {

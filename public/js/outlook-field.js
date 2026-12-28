@@ -1,14 +1,14 @@
 import { mixConditions } from './hourly.js';
 // Project the GSHHG 2.3.7 coastline in assets/bight.path at 1000 units per
 // degree longitude and 1318 per degree latitude from 75°W, 42°N.
-import { sample, hue, clamp } from './outlook-data.js';
+import { sample, hue, clamp, tint } from './outlook-data.js';
 export function createField(canvas, grid, shore, layoutLabels, world = null) {
   const deg = Math.PI / 180;
   let visible = 0,
     layer = 0;
   const ctx = canvas.getContext('2d');
   const paper = document.createElement('canvas'),
-    pen = paper.getContext('2d');
+    pen = paper.getContext('2d', { willReadFrequently: true });
   let width = 0,
     height = 0,
     scale,
@@ -19,34 +19,67 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
     time = 0,
     frameID = 0,
     lastTick = 0;
+  const wash = document.createElement('canvas');
+  const paint = wash.getContext('2d');
+  let moving = false;
+  // The coastline is independent of hour and layer. Keep it at display
+  // resolution while sampling the smoothly varying field on a smaller grid.
   function fit() {
     if (!canvas.offsetWidth) return;
     width = canvas.offsetWidth;
     height = canvas.offsetHeight;
     dpr = clamp(window.devicePixelRatio || 1, 1.5, 2);
-    canvas.width = paper.width = Math.round(width * dpr);
-    canvas.height = paper.height = Math.round(height * dpr);
-    if (world) {
-      pen.setTransform(dpr, 0, 0, dpr, 0, 0);
-      world.draw(pen, width, height);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      seed();
-      render();
-      return;
+    const w = Math.round(width * dpr),
+      h = Math.round(height * dpr);
+    if (canvas.width !== w || canvas.height !== h || paper.width !== w) {
+      canvas.width = paper.width = w;
+      canvas.height = paper.height = h;
     }
-    scale = Math.max(Math.min(width / 3130, height / 1520), height / 3530);
-    left = 1970 - width / (2 * scale);
-    top = 1810 - height / (2 * scale);
-    pen.setTransform(dpr * scale, 0, 0, dpr * scale, -left * scale * dpr, -top * scale * dpr);
-    pen.lineJoin = 'round';
-    pen.fillStyle = '#f0f0ee';
-    pen.strokeStyle = '#424240';
-    pen.lineWidth = (width < 450 ? 0.72 : 0.88) / scale;
-    pen.fill(shore, 'evenodd');
-    pen.stroke(shore);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    layoutLabels({ left, top, scale, width, height });
-    seed();
+    pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pen.clearRect(0, 0, width, height);
+    if (world) {
+      world.draw(pen, width, height);
+    } else {
+      scale = Math.max(Math.min(width / 3130, height / 1520), height / 3530);
+      left = 1970 - width / (2 * scale);
+      top = 1810 - height / (2 * scale);
+      pen.setTransform(dpr * scale, 0, 0, dpr * scale, -left * scale * dpr, -top * scale * dpr);
+      pen.lineJoin = 'round';
+      pen.fillStyle = '#f6f6f3';
+      pen.strokeStyle = '#424240';
+      pen.lineWidth = (width < 450 ? 0.72 : 0.88) / scale;
+      pen.fill(shore, 'evenodd');
+      pen.stroke(shore);
+      layoutLabels({ left, top, scale, width, height });
+    }
+    update();
+  }
+  function update() {
+    lines = [];
+    moving = !!world?.moving();
+    if (!world || world.ready()) {
+      const step = moving ? 7 : world ? (width < 600 ? 1.5 : 2.5) : 5;
+      const w = Math.ceil(width / step),
+        h = Math.ceil(height / step);
+      if (wash.width !== w) wash.width = w;
+      if (wash.height !== h) wash.height = h;
+      const image = paint.createImageData(w, h);
+      const pixels = image.data;
+      for (let y = 0, k = 0; y < h; y++) {
+        for (let x = 0; x < w; x++, k += 4) {
+          const value = flow(((x + 0.5) * width) / w, ((y + 0.5) * height) / h)[2];
+          if (layer && !value) continue;
+          const rgb = tint(value, layer);
+          pixels[k] = rgb[0];
+          pixels[k + 1] = rgb[1];
+          pixels[k + 2] = rgb[2];
+          pixels[k + 3] = 255;
+        }
+      }
+      paint.putImageData(image, 0, 0);
+      seed();
+    }
     render();
   }
   function flow(x, y) {
@@ -59,8 +92,7 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
   }
   function seed() {
     if (!width || !height) return;
-    lines = [];
-    if (world && !world.ready()) return;
+
     let a = 82713;
     function rnd() {
       a = (Math.imul(1664525, a) + 1013904223) >>> 0;
@@ -80,6 +112,16 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
         const ratio = clamp(value / (layer ? 10 : 38), 0.025, 1.25);
         const length = size * (layer ? 7 + ratio * 16 : 8 + ratio * 37);
         const speed = layer ? 4 + per * 1.03 : 3 + value * 0.72;
+        // A tangent is enough during a gesture. Trace the full curved
+        // streamline once the viewport or selected hour settles.
+        if (moving) {
+          const route = [
+            [x0 - 65 * dx, y0 - 65 * dy],
+            [x0 + 65 * dx, y0 + 65 * dy],
+          ];
+          lines.push({ route, speed, length, head, ink, offset, ratio, per, value });
+          continue;
+        }
         const route = [[x0, y0]],
           strength = [value];
         for (const sign of [-1, 1]) {
@@ -105,7 +147,7 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
     }
   }
   function along(route, p) {
-    const i = clamp(p / 5, 0, 25.9999),
+    const i = moving ? clamp(p / 130, 0, 0.9999) : clamp(p / 5, 0, 25.9999),
       n = Math.floor(i),
       m = i - n;
     return [route[n][0] * (1 - m) + route[n + 1][0] * m, route[n][1] * (1 - m) + route[n + 1][1] * m];
@@ -113,6 +155,7 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
   function render() {
     if (!width) return;
     ctx.clearRect(0, 0, width, height);
+    if (!world || world.ready()) ctx.drawImage(wash, 0, 0, width, height);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const s of lines) {
@@ -120,14 +163,15 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
       const pos = 48 + phase * 72;
       const [x, y] = along(s.route, pos);
       if (x < -54 || y < -54 || x > width + 54 || y > height + 54) continue;
+      if (layer && !flow(x, y)[2]) continue;
       const [bx, by] = along(s.route, pos - 2);
       const angle = Math.atan2(y - by, x - bx);
       const fade = Math.min(1, phase * 6, (1 - phase) * 6);
       const cell = Math.floor(pos / 5),
         mix = pos / 5 - cell;
-      const mag = s.strength[cell] * (1 - mix) + s.strength[cell + 1] * mix;
+      const mag = moving ? s.value : s.strength[cell] * (1 - mix) + s.strength[cell + 1] * mix;
       ctx.strokeStyle = hue(mag, layer);
-      const alpha = fade * (0.68 + 0.23 * s.ratio) * (0.79 + 0.28 * s.ink);
+      const alpha = fade * (0.79 + 0.19 * s.ratio) * (0.79 + 0.28 * s.ink);
       if (layer) {
         ctx.save();
         ctx.translate(x, y);
@@ -185,7 +229,7 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
   function loop(now) {
     frameID = 0;
     if (document.hidden) return;
-    if (now - lastTick > 32) {
+    if (!moving && lines.length && now - lastTick > 32) {
       time += Math.min(60, now - lastTick) / 1000;
       lastTick = now;
       render();
@@ -200,11 +244,8 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
   function show(index, mode) {
     visible = index;
     layer = mode;
-    if (world || !width || canvas.offsetWidth !== width || canvas.offsetHeight !== height) fit();
-    else {
-      seed();
-      render();
-    }
+    if (!width || canvas.offsetWidth !== width || canvas.offsetHeight !== height) fit();
+    else update();
   }
   return { motion, show, fit };
 }

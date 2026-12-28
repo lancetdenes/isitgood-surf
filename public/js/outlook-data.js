@@ -38,21 +38,54 @@ export function sample(grid, gx, gy, k) {
     (Math.atan2(-u, -v) / deg + 360) % 360,
   ];
 }
-export const stops = [
-  [148, 171, 190],
-  [75, 130, 178],
-  [30, 139, 132],
-  [192, 153, 73],
-  [201, 104, 69],
-  [133, 56, 94],
+// Each layer uses the same thresholds for the water, direction marks,
+// legend, station readout and weekly chart. Keep the washes lighter than
+// the strokes, with extra resolution for small surf at the low end.
+export const scales = [
+  {
+    levels: [0, 10, 20, 25, 30, 40],
+    ticks: [0, 10, 20, 30, 40],
+    ink: ['#94abbe', '#4b82b2', '#1e8b84', '#b99346', '#c96845', '#85385e'],
+    wash: ['#f6fafd', '#c9e2f3', '#a1d8cf', '#f1deaf', '#f0b9a1', '#c17f9a'],
+  },
+  {
+    levels: [0, 3, 6, 10, 14, 20],
+    ticks: [0, 3, 6, 10, 15, 20],
+    ink: ['#76ada8', '#288b99', '#326ea9', '#4553a0', '#6b4593', '#622b68'],
+    wash: ['#f3fcf9', '#b9e5e2', '#a6cce9', '#a3afe0', '#ad97cf', '#a876ae'],
+  },
 ];
-export const levels = [0, 0.25, 0.5, 0.625, 0.75, 1];
-export function hue(value, wave = false) {
-  const z = clamp(value / (wave ? 12 : 40), 0, 1);
-  let i = 1;
-  while (i < levels.length - 1 && z > levels[i]) i++;
-  const f = (z - levels[i - 1]) / (levels[i] - levels[i - 1]);
-  return 'rgb(' + stops[i].map((v, j) => Math.round(v * f + stops[i - 1][j] * (1 - f))).join(',') + ')';
+
+// Precompute at 0.1 mph or ft so drawing a frame needs no color parsing.
+function palette(colors, levels) {
+  const rgb = colors.map((hex) =>
+    hex
+      .slice(1)
+      .match(/../g)
+      .map((c) => parseInt(c, 16)),
+  );
+  return Array.from({ length: levels.at(-1) * 10 + 1 }, (_, n) => {
+    const v = n / 10;
+    let i = 1;
+    while (i < levels.length - 1 && v > levels[i]) i++;
+    const f = (v - levels[i - 1]) / (levels[i] - levels[i - 1]);
+    return rgb[i].map((c, j) => Math.round(c * f + rgb[i - 1][j] * (1 - f)));
+  });
+}
+const inks = scales.map(({ ink, levels }) => palette(ink, levels).map((rgb) => 'rgb(' + rgb.join(',') + ')'));
+const water = scales.map(({ wash, levels }) => palette(wash, levels));
+function color(scale, value, wave) {
+  const colors = scale[wave ? 1 : 0];
+  return colors[clamp(Math.round(value * 10), 0, colors.length - 1)];
+}
+export const hue = (value, wave = false) => color(inks, value, wave);
+export const tint = (value, wave = false) => color(water, value, wave);
+export function ramp(colors, levels) {
+  return (
+    'linear-gradient(to right,' +
+    levels.map((t, i) => colors[i] + ' ' + (t / levels.at(-1)) * 100 + '%').join(',') +
+    ')'
+  );
 }
 const cardinals = 'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(' ');
 export const bearing = (x) => cardinals[Math.round(x / 22.5) % 16];

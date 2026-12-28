@@ -57,13 +57,14 @@ export function prepareRings(input) {
   return rings.sort((a, b) => b.span - a.span);
 }
 
-export function drawLand(pen, rings, view) {
+export function drawLand(pen, rings, view, moving = false) {
   const { width, height, left, top, scale } = view;
   const right = left + width / scale,
     bottom = top - height / scale;
   const path = new Path2D();
+  const tolerance = moving ? 1.6 : 0.35;
   for (const ring of rings) {
-    if (ring.span * scale < 0.85) break;
+    if (ring.span * scale < (moving ? 3 : 0.85)) break;
     if (ring.bottom > top || ring.top < bottom) continue;
     const points = ring.xy;
     for (let shift = 360 * Math.ceil((left - ring.right) / 360); ring.left + shift <= right; shift += 360) {
@@ -76,6 +77,7 @@ export function drawLand(pen, rings, view) {
         // Skip stretches entirely beyond one edge. Keep the last vertex
         // before re-entry so clipping doesn't move a visible coastline.
         const outside = (x < -2 ? 1 : x > width + 2 ? 2 : 0) | (y < -2 ? 4 : y > height + 2 ? 8 : 0);
+        if (!outside && !side && Math.abs(x - px) < tolerance && Math.abs(y - py) < tolerance) continue;
         if (!i) path.moveTo(x, y);
         else if (!outside || side !== outside) {
           if (side) path.lineTo(px, py);
@@ -89,8 +91,8 @@ export function drawLand(pen, rings, view) {
       path.closePath();
     }
   }
-  pen.fillStyle = '#f0f0ee';
-  pen.strokeStyle = '#4c4c49';
+  pen.fillStyle = '#f6f6f3';
+  pen.strokeStyle = '#515653';
   pen.lineJoin = 'round';
   pen.lineWidth = view.zoom < 5 ? 0.63 : 0.84;
   pen.fill(path, 'evenodd');
