@@ -19,9 +19,16 @@ const { FORECAST_HOURS, BASE_END } = require('./lib/forecast-hours');
 
 const DEMO_DIR = path.join(__dirname, '..', 'demo');
 
+function buildOutlook() {
+  require('node:child_process').execFileSync(process.execPath,
+    [path.join(__dirname, 'build-outlook.mjs'), DEMO_DIR], { stdio: 'inherit' });
+}
+
 // A fresh checkout needs a local swell fixture for the coastline tests.
 // Preserve existing demo grids, including higher-resolution developer runs.
 if (process.argv.includes('--if-missing') && fs.existsSync(path.join(DEMO_DIR, 'swell_f000.bin'))) {
+  if (!fs.existsSync(path.join(DEMO_DIR, 'bight.json')) ||
+      !fs.existsSync(path.join(DEMO_DIR, 'rankings.json'))) buildOutlook();
   process.exit(0);
 }
 
@@ -96,6 +103,8 @@ function rand() {
 // Simple land mask approximation (returns true if likely ocean)
 function isOcean(lat, lon) {
   // Very rough continental outlines
+  // Let the synthetic swell reach the New York Bight demo stations.
+  if (lon >= 286 && lon < 292 && lat >= 37 && lat < 40.6 + (lon - 286) * .23) return true;
   // North America
   if (lat > 25 && lat < 50 && lon > 235 && lon < 300) return false;
   // South America
@@ -445,5 +454,6 @@ console.log(`  ${hours.length} wind files + ${hours.length} swell files + ${nPar
 console.log(`  Grid: ${NX}x${NY} (${DX}° global)`);
 
 buildDemoCube(path.join(DEMO_DIR, 'points.bin'), hours);
+buildOutlook();
 
 console.log('\nRun: npm start');

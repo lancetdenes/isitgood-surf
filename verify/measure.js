@@ -35,7 +35,7 @@ function argOf(flag, dflt) {
 }
 const LABEL = argOf('--label', 'run');
 const OUT = argOf('--out', `verify/${LABEL}.json`);
-const URL = argOf('--url', 'http://localhost:3001');
+const URL = argOf('--url', 'http://localhost:3001/classic.html');
 const SHOT_DIR = path.dirname(OUT);
 
 const CLICK_POINT = { lng: -10.2, lat: 39.0 }; // just off the Portugal coast: demo-ocean + real coastline

@@ -5,6 +5,14 @@
 Vercel serves the app and API. GitHub Actions transforms NOAA forecasts and
 publishes to Cloudflare R2. The public manifest selects the current cycle.
 
+The homepage shows wind and offshore waves around the New York Bight. Times
+use Eastern time, including in global rankings. The [world map](https://isitgood-surf.vercel.app/classic)
+retains the full interactive map, buoy observations and swell partitions.
+
+Each cycle builds `bight.json` and `rankings.json` from the grids with
+`data/scripts/build-outlook.mjs`. The publishing job checks both downloads
+before updating the manifest. The homepage fetches rankings on first use.
+
 ## Development
 
 Use a recent Node release (22.14+), Python 3, Bash, gzip and jq. From the repo root run
@@ -14,8 +22,12 @@ offshore tests use a real local GFS grid and skip if none is available.
 Run `npm start` to serve existing local grids or `npm run demo` to regenerate
 demo data and start the app. With the local server running, `npm run test:forecast`
 uses system Chrome to exercise delayed and expired forecasts, small screens,
-swell layers and a spot forecast. It loads the external base map.
+the homepage and rankings, swell layers and a spot forecast. It loads the external base map.
 
+
+To add the two homepage files to an existing local run without regenerating
+it, run `node data/scripts/build-outlook.mjs data/gfs/YYYYMMDD_HHz` with
+your cycle directory. Use `data/demo` for existing demo grids.
 
 ## Data sources
 

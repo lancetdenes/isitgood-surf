@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  count,
+  sample,
+  validateGrid,
+  unpack,
+  timeline,
+  daysFor,
+  sameHour,
+  bearing,
+  hue,
+} from '../outlook-data.js';
+
+test('Bight interpolation masks land and averages directions across north', () => {
+  const grid = {
+    cols: 2,
+    rows: 2,
+    cells: [[[100, 0, 100, 359, 80]], [[100, 0, 200, 1, 100]], [[100, 0, 0, 0, 0]], [[100, 0, 0, 0, 0]]],
+  };
+  const [height, period, dir, speed, from] = sample(grid, 0.5, 0.5, 0);
+  assert.ok(Math.abs(height - 150 / 30.48) < 0.001);
+  assert.equal(period, 9);
+  assert.equal(bearing(dir), 'N');
+  assert.equal(bearing(from), 'W');
+  assert.ok(Math.abs(speed - 2.23694) < 0.001);
+  assert.equal(hue(6, true), hue(20, false));
+});
+
+test('calendar handles partial days, the year boundary and Eastern daylight time', () => {
+  const winter = timeline(new Date('2026-12-31T12:00:00Z'));
+  const days = daysFor(winter.slice(0, count));
+  assert.equal(days[0].date, 'Dec 31');
+  assert.equal(days[1].date, 'Jan 1');
+  assert.equal(winter[0].hour24, 7);
+  assert.equal(sameHour(winter, days[1], 0), 8);
+  assert.equal(sameHour(winter, days[0], days[1].first), 0);
+  const spring = timeline(new Date('2026-03-08T06:00:00Z'));
+  assert.equal(spring[0].hour24, 1);
+  assert.equal(spring[1].hour24, 5);
+  assert.equal(spring.at(-1).time - spring[count - 1].time, 168 * 3600000);
+});
+
+test('both demo products decode for all core times and both ranking windows', () => {
+  const load = (name) =>
+    JSON.parse(readFileSync(new URL('../../../data/demo/' + name + '.json', import.meta.url)));
+  const grid = validateGrid(load('bight'));
+  assert.equal(grid.hours.at(-1), 168);
+  const data = load('rankings');
+  const book = unpack(data);
+  for (const group of book.rows) {
+    assert.equal(group.length, count + 2);
+    for (const [i, entries] of group.entries()) {
+      const [id, k] = i < count ? [entries[0], i] : entries[0];
+      assert.ok(book.read(id, k).every(Number.isFinite));
+      assert.ok(i === count + 1 ? k >= count : k < count);
+    }
+  }
+  data.rows[0][count + 1][0][1] = 0;
+  assert.throws(() => unpack(data), /Incomplete/);
+  grid.cells[0].pop();
+  assert.throws(() => validateGrid(grid), /Incomplete/);
+});

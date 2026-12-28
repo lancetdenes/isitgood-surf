@@ -1,7 +1,7 @@
 // Build the small homepage downloads from exactly the grids served on the
 // world map. Keep only one wind/swell pair in memory at a time.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseBinary } from '../../public/js/grid.js';
 import { FORECAST_HOURS, baseHours, extendedHours } from '../../public/js/hours.js';
 import { interpolateSwellMasked, rankNow, rankPeak } from '../../public/js/pumping.js';
@@ -29,7 +29,7 @@ const west = -75, north = 42, cols = 19, rows = 12;
 const cells = Array.from({ length: rows * cols }, () => []);
 function collectBight({ wind, swell }) {
   for (const grid of [wind, swell]) {
-    if (grid.dx !== .25 || grid.dy !== .25) throw Error('Expected quarter-degree GFS');
+    if (basename(dir) !== 'demo' && (grid.dx !== .25 || grid.dy !== .25)) throw Error('Expected quarter-degree GFS');
   }
   cells.forEach((series, i) => {
     const lon = west + (i % cols) / 4, lat = north - Math.floor(i / cols) / 4;

@@ -1,0 +1,988 @@
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../assets/hanken-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../assets/hanken-700.woff2) format('woff2');
+}
+#ny-coast .coastpage {
+  color-scheme: light;
+  --ink: #000;
+  --muted: #555;
+  --paper: #fff;
+  --faint: #b5b5b5;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    400 16px/1.55 'Hanken Grotesk',
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+#ny-coast .coastpage * {
+  box-sizing: border-box;
+}
+#ny-coast .measure {
+  width: 100%;
+  max-width: 992px;
+  margin: 0 auto;
+  padding: 30px clamp(18px, 5cqw, 48px) 26px;
+  display: flex;
+  flex-direction: column;
+  min-height: 615px;
+}
+#ny-coast .mast {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 12px;
+}
+#ny-coast .mast h1 {
+  font:
+    700 24px/1.55 'Hanken Grotesk',
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  letter-spacing: 0.01em;
+  margin: 0;
+  color: inherit;
+}
+#ny-coast .mast time {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#ny-coast button {
+  font: inherit;
+  letter-spacing: normal;
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  box-shadow: none;
+  text-decoration: none;
+  text-underline-offset: 0.24em;
+  white-space: nowrap;
+  cursor: pointer;
+  min-width: 0;
+}
+#ny-coast button[aria-pressed='true'],
+#ny-coast button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+#ny-coast svg {
+  display: block;
+  overflow: visible;
+}
+#ny-coast .source {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: auto;
+  padding-top: 23px;
+}
+#ny-coast .source a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+#ny-coast .days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 13px 0 16px 28px;
+}
+#ny-coast .days button {
+  height: 44px;
+}
+#ny-coast .plotset {
+  position: relative;
+  margin: 0;
+}
+#ny-coast .plotset h3 {
+  margin: 0;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  font:
+    700 17px/1.55 'Hanken Grotesk',
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+}
+#ny-coast .reading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+#ny-coast .reading span {
+  white-space: nowrap;
+}
+#ny-coast .plot {
+  display: block;
+  width: 100%;
+  height: 154px;
+  margin: 3px 0 0;
+  color: inherit;
+}
+#ny-coast .plot + .reading {
+  margin-top: 14px;
+}
+#ny-coast .plotset .probe {
+  position: absolute;
+  left: 28px;
+  top: 0;
+  width: calc(100% - 28px);
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  cursor: crosshair;
+  touch-action: pan-y;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+}
+#ny-coast .probe::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1px;
+  height: 40px;
+}
+#ny-coast .probe::-moz-range-thumb {
+  width: 1px;
+  height: 40px;
+  border: none;
+}
+#ny-coast .plotset:has(.probe:focus-visible) {
+  outline: 1px dotted var(--muted);
+  outline-offset: 5px;
+}
+#ny-coast [hidden] {
+  display: none !important;
+}
+#ny-coast .measure {
+  max-width: 976px;
+  padding: 23px clamp(16px, 4cqw, 40px) 20px;
+  min-height: 0;
+}
+#ny-coast .mast {
+  padding-bottom: 9px;
+}
+#ny-coast .toolbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 4px 0 7px;
+}
+#ny-coast .toolbar button {
+  height: 43px;
+}
+#ny-coast .motion {
+  margin-left: auto;
+  color: #555;
+  font-size: 14px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+#ny-coast .motion svg {
+  width: 12px;
+  height: 12px;
+}
+#ny-coast .seamap {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(300px, 42cqw, 393px);
+  background: #fff;
+  touch-action: pan-y;
+}
+#ny-coast canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#ny-coast .labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#ny-coast .port {
+  position: absolute;
+  z-index: 2;
+  pointer-events: auto;
+  min-height: 42px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  text-shadow:
+    0 1px 2px #fff,
+    0 -1px 2px #fff,
+    1px 0 2px #fff,
+    -1px 0 2px #fff,
+    0 0 6px white,
+    0 0 6px white;
+}
+#ny-coast .port[aria-pressed='true'] {
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  z-index: 3;
+}
+#ny-coast .port:before {
+  content: '';
+  position: absolute;
+  inset: -3px -6px;
+  z-index: -1;
+}
+#ny-coast .port:hover {
+  text-decoration: underline;
+}
+#ny-coast .port:after {
+  content: '';
+  position: absolute;
+  left: var(--dx);
+  top: var(--dy);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #181818;
+  box-shadow: 0 0 0 1.8px #fff;
+  transform: translate(-50%, -50%);
+}
+#ny-coast .port[aria-pressed='true']:after {
+  width: 9px;
+  height: 9px;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3px #111;
+  background: #000;
+}
+#ny-coast .scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: #555;
+  font-size: 13px;
+  gap: 12px;
+}
+#ny-coast .scale .legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#ny-coast .scale a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+#ny-coast .scale svg {
+  width: 32px;
+  height: 14px;
+}
+#ny-coast .maptime {
+  position: relative;
+  margin-top: 4px;
+}
+#ny-coast .track {
+  width: 100%;
+  display: block;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  height: 35px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: ew-resize;
+  color: #000;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+}
+#ny-coast .track::-webkit-slider-runnable-track {
+  height: 1px;
+  background: #444;
+}
+#ny-coast .track::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 11px;
+  width: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 0 0 2px #fff;
+  margin-top: -5px;
+}
+#ny-coast .track::-moz-range-track {
+  height: 1px;
+  background: #444;
+}
+#ny-coast .track::-moz-range-thumb {
+  height: 11px;
+  width: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 0 0 2px #fff;
+}
+#ny-coast .ticks {
+  height: 10px;
+  position: absolute;
+  top: 13px;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#ny-coast .ticks i {
+  height: 8px;
+  border-left: 1px solid #555;
+}
+#ny-coast .maptime .days {
+  margin: 0;
+  padding: 26px 0 0;
+}
+#ny-coast .maptime .days button {
+  height: 37px;
+  font-size: 15px;
+}
+#ny-coast .station {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  padding-top: 12px;
+  margin-top: 9px;
+  border-top: 1px solid #000;
+}
+#ny-coast .station h3,
+#ny-coast .charthead h3 {
+  color: #000;
+  letter-spacing: normal;
+  font:
+    700 18px/1.5 'Hanken Grotesk',
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  margin: 0;
+}
+#ny-coast .readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 22px;
+  align-items: baseline;
+}
+#ny-coast .readout > span {
+  white-space: nowrap;
+}
+#ny-coast .readout small {
+  font-size: 14px;
+  color: #555;
+  margin-right: 8px;
+}
+#ny-coast .station button,
+#ny-coast .charthead button {
+  text-decoration: underline;
+  text-underline-offset: 0.21em;
+}
+#ny-coast .charthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 50px;
+  margin-top: 8px;
+}
+#ny-coast .chart .days {
+  margin: 2px 0 24px 28px;
+}
+#ny-coast .chart .plot {
+  height: 170px;
+}
+#ny-coast .chart .plot + .reading {
+  margin-top: 24px;
+}
+#ny-coast .source {
+  font-size: 12px;
+  padding-top: 14px;
+}
+#ny-coast .quiet {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+@container (max-width:760px) {
+  #ny-coast .readout {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-between;
+    font-size: 15px;
+  }
+  #ny-coast .port,
+  #ny-coast .port[aria-pressed='true'] {
+    font-size: 13px;
+  }
+  #ny-coast .maptime .days button {
+    height: 41px;
+  }
+}
+@container (max-width:570px) {
+  #ny-coast .measure {
+    padding: 16px 14px;
+  }
+  #ny-coast .long {
+    display: none;
+  }
+  #ny-coast .days button {
+    font-size: 14px;
+  }
+  #ny-coast .toolbar {
+    margin: 0 0 3px;
+    gap: 20px;
+  }
+  #ny-coast .mast {
+    gap: 3px 12px;
+  }
+  #ny-coast .mast h1 {
+    font-size: 22px;
+  }
+  #ny-coast .mast time {
+    font-size: 13px;
+  }
+  #ny-coast .seamap {
+    height: clamp(256px, 76cqw, 325px);
+  }
+  #ny-coast .scale {
+    font-size: 12px;
+  }
+  #ny-coast .station button {
+    font-size: 15px;
+  }
+  #ny-coast .station h3 {
+    font-size: 17px;
+  }
+  #ny-coast .readout {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+  }
+  #ny-coast .readout small {
+    display: block;
+    font-size: 13px;
+  }
+  #ny-coast .readout > span:last-child {
+    text-align: right;
+  }
+  #ny-coast .port,
+  #ny-coast .port[aria-pressed='true'] {
+    font-size: 12px;
+  }
+  #ny-coast .chart .days {
+    margin-left: 18px;
+  }
+  #ny-coast .chart .plot {
+    height: 142px;
+  }
+  #ny-coast .chart .reading {
+    font-size: 14px;
+    gap: 5px;
+  }
+  #ny-coast .chart h3 {
+    font-size: 16px;
+  }
+  #ny-coast .source {
+    padding-top: 12px;
+  }
+}
+@container (max-width:360px) {
+  #ny-coast .mast h1 {
+    font-size: 20px;
+  }
+  #ny-coast .mast time {
+    font-size: 12px;
+  }
+  #ny-coast .port,
+  #ny-coast .port[aria-pressed='true'] {
+    font-size: 11.5px;
+  }
+  #ny-coast .chart .reading h3 {
+    font-size: 15px;
+  }
+}
+#ny-coast .toolbar {
+  column-gap: 25px;
+  margin: 5px 0 6px;
+  line-height: 1.2;
+}
+#ny-coast .toolbar button {
+  min-height: 44px;
+}
+#ny-coast .scale {
+  margin: 13px 0 3px;
+  align-items: center;
+  color: #383838;
+}
+#ny-coast .key {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+#ny-coast .ramp {
+  width: clamp(202px, 32cqw, 340px);
+  height: 5px;
+  margin: 0 8px;
+  border-radius: 0;
+  position: relative;
+}
+#ny-coast .ramp span {
+  position: absolute;
+  transform: translateX(-50%);
+  top: 7px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+#ny-coast .keyname {
+  white-space: nowrap;
+  line-height: 1.4;
+}
+#ny-coast .meter {
+  padding: 3px 0 18px;
+}
+#ny-coast .scale a {
+  font-size: 12px;
+  color: #666;
+}
+#ny-coast .readout small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#ny-coast .readout small:before {
+  content: '';
+  width: 12px;
+  height: 3px;
+  background: var(--quantity);
+}
+#ny-coast .maptime {
+  margin-top: 0;
+}
+#ny-coast .charthead {
+  min-height: 45px;
+  height: auto;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 7px;
+}
+#ny-coast .charthead h3 {
+  overflow-wrap: anywhere;
+}
+#ny-coast .chart .days {
+  margin-bottom: 12px;
+}
+#ny-coast .chart .days.edge {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+#ny-coast .chart .days.edge button {
+  font-size: 15px;
+}
+@container (max-width:430px) {
+  #ny-coast .chart .days.edge {
+    margin-left: 0;
+  }
+  #ny-coast .chart .days.edge button {
+    font-size: 13px;
+  }
+}
+#ny-coast .chart .plot {
+  height: 153px;
+}
+#ny-coast .chart .plot + .reading {
+  margin-top: 16px;
+}
+#ny-coast .rankoptions,
+#ny-coast .rankpages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+#ny-coast .rankoptions nav,
+#ny-coast .rankpages nav {
+  display: flex;
+  gap: 20px;
+}
+#ny-coast .rankoptions button,
+#ny-coast .rankpages button {
+  min-height: 42px;
+  font-size: 15px;
+}
+#ny-coast .rankoptions {
+  padding-bottom: 6px;
+  color: #555;
+}
+#ny-coast .rankoptions [aria-pressed='true'] {
+  color: #111;
+}
+#ny-coast .rankpages {
+  padding-top: 6px;
+}
+#ny-coast .rankpages button:disabled {
+  color: #888;
+  cursor: default;
+  text-decoration: none;
+}
+#ny-coast .rankpages > span,
+#ny-coast .ranknote {
+  font-size: 13px;
+  color: #555;
+}
+#ny-coast .ranknote {
+  padding: 8px 0 2px;
+  line-height: 1.45;
+}
+#ny-coast .ranktable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: inherit;
+  color: #111;
+}
+#ny-coast .ranktable th,
+#ny-coast .ranktable td {
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid #e5e5e5;
+  vertical-align: middle;
+  text-align: left;
+  background: none;
+}
+#ny-coast .ranktable th {
+  font-weight: 400;
+  font-size: 13px;
+  color: #555;
+  border-bottom: 1px solid #222;
+  white-space: nowrap;
+}
+#ny-coast .ranktable tr > *:first-child {
+  width: 5%;
+  color: #666;
+  font-size: 13px;
+}
+#ny-coast .ranktable tr > *:nth-child(3) {
+  width: 23%;
+}
+#ny-coast .ranktable tr > *:nth-child(4) {
+  width: 20%;
+}
+#ny-coast .ranktable tr > *:nth-child(5) {
+  width: 20%;
+  text-align: right;
+}
+#ny-coast .ranktable tr > *:nth-child(2) {
+  padding-right: 12px;
+}
+#ny-coast .ranktable td {
+  font-size: 15px;
+}
+#ny-coast .ranktable .destination {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.26;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+#ny-coast .destination small {
+  display: block;
+  color: #666;
+  font-size: 13px;
+  margin-top: 2px;
+}
+#ny-coast .ranktable tbody tr {
+  cursor: pointer;
+}
+#ny-coast .ranktable tbody tr:hover .destination {
+  text-decoration: underline;
+}
+#ny-coast .ink {
+  display: inline-block;
+  width: 11px;
+  height: 3px;
+  vertical-align: middle;
+  margin: 0 7px 2px 0;
+}
+#ny-coast .subval {
+  font-size: 14px;
+  color: #555;
+}
+#ny-coast .pending {
+  min-height: 240px;
+  padding: 40px 0;
+}
+@container (max-width:700px) {
+  #ny-coast .ranktable tr > *:first-child {
+    width: 6%;
+  }
+  #ny-coast .ranktable tr > *:nth-child(3) {
+    width: 21%;
+  }
+  #ny-coast .ranktable tr > *:nth-child(4) {
+    width: 19%;
+  }
+  #ny-coast .ranktable tr > *:nth-child(5) {
+    width: 18%;
+  }
+  #ny-coast .ranktable .subval {
+    display: block;
+    font-size: 12px;
+  }
+  #ny-coast .ranktable td {
+    font-size: 14px;
+  }
+  #ny-coast .ranktable .destination {
+    font-size: 15px;
+  }
+  #ny-coast .ranktable th {
+    font-size: 12px;
+  }
+  #ny-coast .ranktable .ink {
+    width: 8px;
+    margin-right: 4px;
+  }
+  #ny-coast .rankoptions nav {
+    gap: 14px;
+  }
+  #ny-coast .rankoptions button {
+    font-size: 14px;
+  }
+}
+@container (max-width:570px) {
+  #ny-coast .toolbar {
+    column-gap: 18px;
+    margin: 0 0 4px;
+  }
+  #ny-coast .toolbar button {
+    font-size: 15px;
+  }
+  #ny-coast .toolbar .motion {
+    min-width: 36px;
+    justify-content: flex-end;
+  }
+  #ny-coast .toolbar .motion span {
+    display: none;
+  }
+  #ny-coast .key {
+    gap: 14px;
+  }
+  #ny-coast .keyname {
+    font-size: 13px;
+  }
+  #ny-coast .scale a {
+    display: none;
+  }
+  #ny-coast .scale {
+    margin-top: 12px;
+  }
+  #ny-coast .key {
+    width: 100%;
+  }
+  #ny-coast .meter {
+    flex: 1;
+    padding-bottom: 19px;
+  }
+  #ny-coast .ramp {
+    width: auto;
+    margin-right: 12px;
+  }
+  #ny-coast .readout small {
+    display: flex;
+  }
+  #ny-coast .readout > span:last-child small {
+    justify-content: flex-end;
+    margin-right: 0;
+  }
+  #ny-coast .readout small:before {
+    width: 9px;
+  }
+  #ny-coast .ranktable tr > *:first-child {
+    width: 7%;
+  }
+  #ny-coast .ranktable tr > *:nth-child(3) {
+    width: 23%;
+  }
+  #ny-coast .ranktable tr > *:nth-child(4) {
+    width: 21%;
+  }
+  #ny-coast .ranktable tr > *:nth-child(5) {
+    width: 17%;
+  }
+  #ny-coast .ranktable td {
+    font-size: 13px;
+  }
+  #ny-coast .ranktable .destination {
+    font-size: 14px;
+  }
+  #ny-coast .destination small {
+    font-size: 12px;
+  }
+  #ny-coast .ranktable tr > *:nth-child(2) {
+    padding-right: 6px;
+  }
+  #ny-coast .ranktable .ink {
+    display: none;
+  }
+  #ny-coast .ranktable tr > *:first-child {
+    font-size: 11px;
+  }
+  #ny-coast .ranktable td:nth-child(5) {
+    font-size: 12px;
+  }
+  #ny-coast .rankoptions {
+    display: block;
+  }
+  #ny-coast .rankoptions nav {
+    gap: 20px;
+  }
+  #ny-coast .rankoptions button {
+    min-height: 38px;
+  }
+  #ny-coast .rankpages > span {
+    font-size: 12px;
+  }
+  #ny-coast .rankpages button {
+    font-size: 14px;
+  }
+  #ny-coast .rankpages nav {
+    gap: 16px;
+  }
+  #ny-coast .chart .plot {
+    height: 137px;
+  }
+  #ny-coast .source a {
+    color: inherit;
+  }
+}
+@container (max-width:375px) {
+  #ny-coast .toolbar {
+    gap: 12px;
+  }
+  #ny-coast .toolbar button {
+    font-size: 14px;
+  }
+  #ny-coast .toolbar .motion {
+    min-width: 26px;
+  }
+}
+@container (min-width:571px) {
+  #ny-coast .source .credit {
+    display: none;
+  }
+}
+body {
+  margin: 0;
+  background: white;
+}
+#ny-coast .source {
+  gap: 5px 14px;
+}
+#ny-coast .source .world {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#ny-coast .notice {
+  margin: 8px 0 16px;
+  color: #555;
+  font-size: 14px;
+}
+#ny-coast .notice a,
+#ny-coast .pending button {
+  color: #111;
+  text-underline-offset: 0.2em;
+  text-decoration: underline;
+}
+#ny-coast .ticks {
+  left: 5.5px;
+  right: 5.5px;
+}
+#ny-coast .ticks i {
+  position: absolute;
+}
+#ny-coast .days {
+  grid-template-columns: var(--columns);
+}
+#ny-coast .days button {
+  font-variant-numeric: tabular-nums;
+}
+#ny-coast .chart .days {
+  margin-left: 28px;
+}
+
+#ny-coast .ranktable td {
+  overflow-wrap: anywhere;
+}
+@container (max-width:570px) {
+  #ny-coast .ranktable .ink {
+    display: inline-block;
+    width: 6px;
+    height: 2px;
+    margin-right: 3px;
+  }
+  #ny-coast .chart .days {
+    margin-left: 20px;
+  }
+  #ny-coast .days button {
+    font-size: 13px;
+  }
+  #ny-coast .source .world {
+    margin-left: 0;
+  }
+}
+@container (max-width:375px) {
+  #ny-coast .toolbar {
+    column-gap: 10px;
+  }
+  #ny-coast .ranktable .ink {
+    display: none;
+  }
+  #ny-coast .ranktable td {
+    font-size: 12px;
+  }
+  #ny-coast .ranktable .subval {
+    font-size: 11px;
+  }
+  #ny-coast .days button {
+    font-size: 12px;
+  }
+}

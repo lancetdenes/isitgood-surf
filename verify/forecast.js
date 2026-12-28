@@ -3,7 +3,93 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 
 const url = process.argv[2] || 'http://127.0.0.1:3000';
+const classic = new URL('/classic.html', url).href;
 const local = ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+
+async function verifyOutlook(browser) {
+  const page = await browser.newPage({viewport: {width: 1280, height: 820}});
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  page.on('response', response => {
+    if (response.status() >= 400) console.warn(response.status(), response.url());
+  });
+  async function checkLayout(name) {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    assert.equal(overflow, false, name + ' has horizontal scrolling');
+    if (process.env.OUTLOOK_SHOTS) {
+      await page.screenshot({path: process.env.OUTLOOK_SHOTS + '/' + name + '.png', fullPage: true});
+    }
+  }
+  if (local) {
+    await page.route('**/api/latest/gfs', route => route.fulfill({
+      json: {model:'gfs',run:'20260928_06z',path:'/data/gfs/20260928_06z'}
+    }));
+    await page.clock.setFixedTime(new Date('2026-12-28T19:44:00Z'));
+    await page.goto(url);
+    await page.getByText(/forecast has expired/i).waitFor();
+    await page.unroute('**/api/latest/gfs');
+    await page.route('**/api/latest/gfs', route => route.fulfill({
+      json: {model:'gfs',run:'20261228_12z',path:'/data/gfs/20261228_12z'}
+    }));
+    await page.route('**/data/gfs/20261228_12z/*', route =>
+      route.continue({url:route.request().url().replace('/data/gfs/20261228_12z/', '/data/demo/')}));
+  }
+  await page.goto(url);
+  await page.locator('.station .winds').waitFor();
+  const time = page.locator('time');
+  assert.ok(await page.evaluate(() => Math.abs(Date.now() - Date.parse(document.querySelector('time').dateTime)) <= 5400000));
+  const station = page.locator('.station h3');
+  assert.equal(await station.textContent(), 'Rockaway Beach');
+  assert.equal(await page.locator('.maptime .days button').count(), 7);
+  console.log('Homepage', await time.innerText(), await page.locator('.readout').innerText());
+  if (!local) assert.match(await page.locator('.station .waves').innerText(), /ft/);
+  await page.locator('.motion').click();
+  await checkLayout('wind');
+  await page.getByRole('button',{name:'Waves',exact:true}).click();
+  assert.match(await page.locator('.keyname').innerText(), /height/);
+  await page.getByRole('button',{name:'Montauk'}).click();
+  assert.equal(await station.textContent(), 'Montauk');
+  const original = await time.innerText();
+  await page.locator('.maptime .days button').nth(3).click();
+  assert.notEqual(await time.innerText(),original);
+  await page.locator('.open').click();
+  assert.equal(await page.locator('.chart .mark').count(),2);
+  await page.locator('.probe').press('ArrowRight');
+  const selected = await time.innerText();
+  await checkLayout('charts');
+  await page.locator('.back').click();
+  assert.equal(await time.innerText(), selected);
+  await page.setViewportSize({width:390,height:844});
+  await checkLayout('waves-phone');
+  await page.locator('.pumping').click();
+  await page.locator('.destination').first().waitFor();
+  for (const group of ['Known','Mysto']) {
+    await page.getByRole('button',{name:group,exact:true}).click();
+    for (const mode of ['Selected time','This week','Next week']) {
+      await page.getByRole('button',{name:mode,exact:true}).click();
+      assert.equal(await page.locator('.destination').count(),8);
+    }
+    await checkLayout(group+'-phone');
+    await page.locator('.next').click();
+    assert.match(await page.locator('.rankpages span').first().innerText(), /9–16/);
+    await page.locator('.destination').first().click();
+    await page.locator('.probe').press('End');
+    assert.match(await page.locator('.directionnote').innerText(), /6-hour/);
+    await checkLayout('peak-phone');
+    await page.locator('.back').click();
+    await page.locator('.prev').click();
+  }
+  await page.setViewportSize({width:320,height:680});
+  await checkLayout('small-ranking');
+  await page.locator('[data-layer="0"]').click();
+  await checkLayout('small-wind');
+  await page.locator('.world').click();
+  await page.locator('#buoys-btn').waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log('Checked both forecast layers, time controls, rankings, charts and world map link.');
+}
 
 async function verify(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -20,7 +106,7 @@ async function verify(browser) {
       json: { model: 'gfs', run: '20260928_06z', path: '/data/gfs/20260928_06z' }
     }));
     await page.clock.setFixedTime(new Date('2026-12-26T14:34:00Z'));
-    await page.goto(url);
+    await page.goto(classic);
     await page.waitForFunction(() => window.__app?.dataPath || document.querySelector('#forecast-notice:not([hidden])'));
     assert.equal(await page.evaluate(() => window.__app.dataPath), null, 'expired data must not be loaded');
     assert.match(await page.locator('#forecast-notice').innerText(), /expired/i);
@@ -32,7 +118,7 @@ async function verify(browser) {
       route.continue({ url: route.request().url().replace('/data/gfs/20261225_18z/', '/data/demo/') }));
   }
 
-  await page.goto(url);
+  await page.goto(classic);
   await page.waitForFunction(() => window.__app?.windGrid && window.__app.swellGrid, null, { timeout: 60000 });
   const state = await page.evaluate(() => {
     const app = window.__app;
@@ -77,6 +163,9 @@ async function verify(browser) {
   console.log('Point forecast:', result);
   await page.waitForFunction(() => window.__app.map.loaded(), null, { timeout: 20000 });
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
+  // A demo photo marker sits over the exact Rockaway test coordinate.
+  const photos = page.locator('#photos-toggle.active');
+  if (await photos.isVisible()) await photos.click();
   const point = await page.evaluate(() => {
     const p = window.__app.map.project([-73.85, 40.56]);
     return [p.x, p.y];
@@ -89,5 +178,5 @@ async function verify(browser) {
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
-  try { await verify(browser); } finally { await browser.close(); }
+  try { await verifyOutlook(browser); await verify(browser); } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
