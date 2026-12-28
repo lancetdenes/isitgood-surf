@@ -55,3 +55,10 @@ test('spotNameFor uses the real shipped named-spots data', () => {
   assert.match(spotNameFor(43.60, -70.28) || '', /^near /);    // a few km off
   assert.equal(spotNameFor(0, 0), null);                       // open ocean
 });
+
+test('map clicks can find a distant coast, including across the date line', () => {
+  const islands = [{la: 1, ln: 120}, {la: 9, ln: -179}];
+  assert.equal(nearestSpot(islands, 0, 179).spot, islands[1]);
+  assert.equal(nearestSpot(SPOTS, 55, -71).spot, SPOTS[0]);
+  assert.equal(snapToSpot(SPOTS, 55, -71).tier, 'far');
+});

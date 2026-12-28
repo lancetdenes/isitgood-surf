@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FORECAST_HOURS } from '../hours.js';
 import { hourly, mixConditions, mixFlow, hoursAt } from '../hourly.js';
-import { bestDay, rateFrame, localZone } from '../day-ratings.js';
+import { bestDay, rateFrame, localZone, displayScore } from '../day-ratings.js';
 import { daysFor } from '../outlook-data.js';
 import { viewport, prepareRings, flowAt } from '../world-geometry.js';
 
@@ -102,4 +102,28 @@ test('a zoomed forecast reuses one bounded crop for both layers and the whole we
   const before = reads;
   assert.equal(await loadMapWindow(root + '/points.bin', viewport(1080, 548, 0, 0, 1)), null);
   assert.equal(reads, before);
+});
+
+test('reviewed break directions accept incoming swell and offshore wind', async () => {
+  const { readFileSync } = await import('node:fs');
+  const spots = JSON.parse(readFileSync(new URL('../../data/named-spots.json', import.meta.url)));
+  for (const [name, swell, wind] of [
+    ['Pipeline', 315, 125], ['Banzai Pipeline', 315, 125], ['Ehukai', 315, 125],
+    ['Rockaway Beach', 165, 340], ['Long Beach', 175, 350], ['Huntington Beach', 230, 50]
+  ]) {
+    const s = spots.find(p => p.n === name);
+    assert.equal(s.bearingReviewed, true);
+    const incoming = rateFrame([5, 12, swell, 7, wind], s.o);
+    const reverse = rateFrame([5, 12, (swell + 180) % 360, 7, wind], s.o);
+    assert.equal(incoming.wind, 'Clean offshore');
+    assert.ok(incoming.score > reverse.score + 2, name);
+  }
+});
+
+test('a rounded score never advertises the next grade', () => {
+  assert.equal(displayScore(4.49), '4.4');
+  assert.equal(displayScore(4.5), '4.5');
+  assert.equal(displayScore(6.499), '6.4');
+  assert.equal(displayScore(6.5), '6.5');
+  assert.equal(displayScore(7.67), '7.7');
 });

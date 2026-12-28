@@ -44,6 +44,8 @@ function nearestCoastOffshore(la, ln, maxKm) {
 
 let filled = 0, fallback = 0, skipped = 0;
 for (const s of spots) {
+  // Keep spot-specific shore directions from the review in docs/rating-review.md.
+  if (s.bearingReviewed && Number.isFinite(s.o)) { skipped++; continue; }
   const o = computeOffshoreDeg(grid, s.la, s.ln);
   if (o !== null) { s.o = Math.round(o); filled++; continue; }
 

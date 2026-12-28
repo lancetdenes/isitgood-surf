@@ -39,14 +39,16 @@
     "r": "New York, US",
     "la": 40.58,
     "ln": -73.81,
-    "o": 0
+    "o": 344,
+    "bearingReviewed": true
   },
   {
     "n": "Long Beach",
     "r": "New York, US",
     "la": 40.58,
     "ln": -73.66,
-    "o": 0
+    "o": 355,
+    "bearingReviewed": true
   },
   {
     "n": "Manasquan Inlet",
@@ -277,7 +279,8 @@
     "r": "California, US",
     "la": 33.65,
     "ln": -118,
-    "o": 8
+    "o": 46,
+    "bearingReviewed": true
   },
   {
     "n": "The Wedge",
@@ -340,7 +343,8 @@
     "r": "Oahu, Hawaii",
     "la": 21.66,
     "ln": -158.05,
-    "o": 335
+    "o": 136,
+    "bearingReviewed": true
   },
   {
     "n": "Sunset Beach",
@@ -1173,7 +1177,8 @@
     "r": "Oahu",
     "la": 21.67,
     "ln": -158.05,
-    "o": 335
+    "o": 136,
+    "bearingReviewed": true
   },
   {
     "n": "Rocky Point",
@@ -3259,7 +3264,8 @@
     "r": "Oahu",
     "la": 21.66,
     "ln": -158.05,
-    "o": 335
+    "o": 136,
+    "bearingReviewed": true
   },
   {
     "n": "Chun's Reef",

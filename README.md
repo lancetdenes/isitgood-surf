@@ -8,7 +8,12 @@ publishes to Cloudflare R2. The public manifest selects the current cycle.
 The homepage opens the world map of wind and offshore waves. The old
 `/world` link still works. [New York](https://isitgood-surf.vercel.app/new-york)
 opens the regional Bight view. Both maps show hourly spot ratings and
-three daily summaries. Spot views use local time.
+three daily summaries. A map click selects the nearest named break, or the
+nearest of the four regional stations in New York. The forecast stays beside
+the map on wider screens and below it on phones. Day and week plots share
+the same cursor as the map. Spot views use local time.
+Where it’s pumping previews a ranked coast on the map. Selecting a result
+opens its exact location and model hour, including next week’s peaks.
 Weekly ranking tables label peaks in Eastern time. See the
 [rating review](docs/rating-review.md) for the scoring comparison.
 The [classic tools](https://isitgood-surf.vercel.app/classic) retain buoys

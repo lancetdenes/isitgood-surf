@@ -16,9 +16,9 @@ export const tones = {
   Flat: '#8b9299',
   Poor: '#986548',
   Marginal: '#997027',
-  Fair: '#376d95',
-  Good: '#14766d',
-  Epic: '#145046',
+  Fair: '#327886',
+  Good: '#16634b',
+  Epic: '#674898',
 };
 export function rateFrame(row, offshore) {
   if (!row || !Number.isFinite(offshore) || !row.every(Number.isFinite)) return null;
@@ -55,6 +55,11 @@ function label(score) {
   const text = overallRating(score).label;
   return text === 'Marginal' ? 'Weak' : text;
 }
+// Preserve the grade at rounding boundaries (e.g. Fair ends below 6.5).
+export function displayScore(score) {
+  const rounded = score.toFixed(1);
+  return label(Number(rounded)) === label(score) ? rounded : (Math.floor(score * 10) / 10).toFixed(1);
+}
 const tone = (score) => tones[overallRating(score).label];
 function textNode(tag, text, cls) {
   const el = document.createElement(tag);
@@ -63,7 +68,7 @@ function textNode(tag, text, cls) {
   return el;
 }
 function scoreText(h) {
-  return h.frame ? label(h.frame.score) + ' ' + h.frame.score.toFixed(1) + '/10' : 'Unrated';
+  return h.frame ? label(h.frame.score) + ' ' + displayScore(h.frame.score) + '/10' : 'Unrated';
 }
 function button(el, h) {
   const b = textNode('button', '');
@@ -84,7 +89,7 @@ export function decorateDays(bar, rows, times, days, spot) {
     const mark = textNode('span', best ? label(score) : '—', 'day-score');
     mark.style.setProperty('--tone', best ? tone(score) : '#aaa');
     mark.style.setProperty('--value', best ? Math.max(5, score * 10) + '%' : '0%');
-    if (best) mark.append(textNode('span', ' ' + score.toFixed(1), 'score-number'));
+    if (best) mark.append(textNode('span', ' ' + displayScore(score), 'score-number'));
     b.querySelector('.day-score')?.remove();
     b.append(mark);
     b.title = best ? scoreText(best) + ' · Best at ' + best.time.clock : 'Rating unavailable';
@@ -105,7 +110,7 @@ function buildDay(el, day, spot) {
       day.best.time.clock +
       (day.best.time.estimated ? '*' : '') +
       ' · ' +
-      day.best.frame.score.toFixed(1) +
+      displayScore(day.best.frame.score) +
       '/10' +
       (dark ? ' · Night' : '');
     best.className = 'peak-time';
@@ -146,7 +151,7 @@ function buildDay(el, day, spot) {
       b.title = name + ' (' + from + ':00–' + to + ':00) · ' + b.title;
       b.setAttribute('aria-label', b.title);
       b.append(
-        textNode('strong', label(h.frame.score) + ' · ' + h.frame.score.toFixed(1)),
+        textNode('strong', label(h.frame.score) + ' · ' + displayScore(h.frame.score)),
         textNode('span', h.time.clock + (h.time.estimated ? '*' : ''), 'slot-time'),
         textNode(
           'span',
@@ -164,31 +169,40 @@ function buildDay(el, day, spot) {
     rundown,
     textNode(
       'div',
-      (spot.waveKm?'Waves sampled '+Math.round(spot.waveKm)+' km away. ':'')+
-      (spot.bearingKm?'Coast direction estimated '+Math.round(spot.bearingKm)+' km away. ':'')+
-      'Daily and period scores use the best hour. * Estimated between ' + step + '-hour GFS forecasts.',
+      (spot.waveKm ? 'Waves sampled ' + Math.round(spot.waveKm) + ' km away. ' : '') +
+        (spot.bearingKm ? 'Coast direction estimated ' + Math.round(spot.bearingKm) + ' km away. ' : '') +
+        'Each rating shows the best hour for that day or period. * Estimated between ' +
+        step +
+        '-hour forecasts.',
       'score-note',
     ),
   );
 }
-export function summary(el, days, ratings, index, spot) {
+export function summary(el, days, ratings, index, spot, grade) {
   const day = ratings?.[days.findIndex((d) => d.first <= index && d.last >= index)];
   if (!day) return;
   if (el.rendered !== day) {
     buildDay(el, day, spot);
     el.rendered = day;
   }
-  if (!day.best) return;
   const h = day.frames[index - day.frames[0].i];
+  const score = h.frame?.score;
+  grade.style.color = h.frame ? tone(score) : '';
+  grade.replaceChildren(
+    textNode('strong', h.frame ? label(score) : '—'),
+    textNode('span', h.frame ? displayScore(score) + '/10' : 'Unrated'),
+  );
+  if (!day.best) return;
   const current = el.querySelector('.current-score');
   current.style.color = '';
   current.replaceChildren(
     textNode('strong', scoreText(h)),
-    ' · ' + h.time.clock + (h.time.estimated ? '*' : ''),
+    textNode('span', ' · ', 'divider'),
+    textNode('span', h.time.clock + (h.time.estimated ? '*' : '') + ' ' + h.time.zone, 'clock'),
   );
   if (h.frame) {
     current.style.color = tone(h.frame.score);
-    current.append(textNode('span', ' · ' + h.frame.wind, 'long'));
+    current.append(textNode('span', ' · ' + h.frame.wind, 'wind-desc'));
   }
   el.querySelectorAll('.hour').forEach((b) =>
     b.setAttribute('aria-pressed', String(+b.dataset.index === index)),

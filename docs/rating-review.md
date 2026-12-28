@@ -1,5 +1,25 @@
 # Surf rating review · 28 December 2026
 
+## How often did the forecasts agree?
+
+I compared hourly GFS spot ratings against the public Surfline LOTUS forecast for the December 28, 2026 12 UTC cycle. I sampled 8 am, noon, 4 pm and 8 pm local time on December 28–30 at four breaks. The two New York reports displayed “Now” shortly after 4 pm on December 28, so I paired those with 4 pm. The spot coordinates and beach sections can differ slightly.
+
+The table counts hours at or above Fair (4.5/10 here). Agreement means both forecasts fell on the same side of that threshold. Each row contains 12 hours. The last column compares the same model inputs before and after correcting the stored offshore wind bearings.
+
+| Surfline report | Offshore wind from, old → new | Surfline Fair+ | App before | App after | Agreement before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Rockaway, Beach 90th](https://www.surfline.com/surf-report/beach-90th/5842041f4e65fad6a7708852) | 0° → 344° | 9 | 2 | 3 | 5 → 6 |
+| [Central Long Beach](https://www.surfline.com/surf-report/central-long-beach/5842041f4e65fad6a7708850) | 0° → 355° | 4 | 2 | 2 | 10 → 10 |
+| [Huntington Pier Northside](https://www.surfline.com/surf-report/huntington-beach-pier-northside/5842041f4e65fad6a7708827) | 8° → 46° | 8 | 0 | 0 | 4 → 4 |
+| [Pipeline](https://www.surfline.com/surf-report/pipeline/5842041f4e65fad6a7708890) | 335° → 136° | 9 | 0 | 12 | 3 → 9 |
+| **Total out of 48** | | **30** | **4** | **17** | **22 → 29** |
+
+These reports change with each model run. [Surfline distinguishes model forecasts from observations](https://support.surfline.com/hc/en-us/articles/35995874238491-Observation-Clarity). One forecast cycle measures agreement only. The 48 samples are correlated and the same four spots were used for diagnosis and review. The app continues to compute its own ratings without a Surfline feed.
+
+Pipeline accounted for six of the seven additional matches. The old bearing implied a 155° swell window, which rejected northwest swell and left every sampled hour at 1.2/10. The revised bearing puts the center at 316°, consistent with the [Pipeline guide](https://www.surfline.com/surf-report/pipeline/5842041f4e65fad6a7708890/spot-guide). The new scores still overshoot the Fair threshold three times.
+
+All 16 remaining undercalls are at the other three breaks, including all eight Fair-or-better calls at Huntington. The [Huntington guide](https://www.surfline.com/surf-report/huntington-beach-pier-northside/5842041f4e65fad6a7708827/spot-guide) describes a range of swell exposures. A single offshore wave measurement does not resolve mixed swells or predict breaking surf height. The updated bearings are shoreline estimates, subject to shelter and reef orientation. Keep the global weights unchanged until we can test separate swell exposure and breaking-height estimates across independent cycles and spots.
+
 ## What shipped
 
 Each spot day takes the highest available hourly score on its local calendar date, including night hours and elapsed times covered by the model. The time of a night peak is marked. The three shorter summaries select the best hour from 05:00–10:59, 11:00–14:59 and 15:00–20:59 local time. Tapping any of them selects its wind and wave conditions together. Partial days only show available hours.
@@ -22,7 +42,7 @@ I held the weather, coordinates and stored coast direction fixed for each top 10
 
 The average absolute difference was 1.61 points. At hour 018, Barbados Soup Bowl scored 7.12 in the rankings and 2.80 in the spot view. The ranking formula adds discrete height and period points even when direction is poor. The spot formula discounts the wave contribution based on its angle to the coast. Both formulas add 40% of the wind score independently, so perfect wind can earn four points without incoming swell.
 
-The stored offshore direction also differed by at least 90° from the high-resolution shoreline estimate for [114 of 464 checked locations](spot-bearing-review.csv). The check required a stored direction and a reliable estimated shoreline within 5 km using the hour 009 swell grid. Montauk was 78° stored versus 339° estimated, Pipeline 335° versus 136°, and Rockaway 0° versus 344°. A point or reef can face away from its nearest beach. Review these cases individually before editing bearings.
+Before the corrections, the stored offshore direction differed by at least 90° from the high-resolution shoreline estimate for [114 of 464 checked locations](spot-bearing-review.csv). The check required a stored direction and a reliable estimated shoreline within 5 km using the hour 009 swell grid. Montauk was 78° stored versus 339° estimated, Pipeline 335° versus 136°, and Rockaway 0° versus 344°. A point or reef can face away from its nearest beach. Review these cases individually before editing bearings.
 
 ## A candidate to test
 

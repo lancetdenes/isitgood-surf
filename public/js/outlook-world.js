@@ -1,4 +1,5 @@
 import { loadMapWindow } from './forecast.js';
+import { nearestSpot } from './spot-snap.js';
 import { GridStore } from './grid-store.js';
 import { FORECAST_HOURS, BASE_END } from './hours.js';
 import { mixFlow } from './hourly.js';
@@ -6,7 +7,7 @@ import { clamp } from './outlook-data.js';
 import { createField } from './outlook-field.js';
 import { normLon180 } from './coastline-shared.js';
 import { parseCoastlineBinary } from '../data/scripts/lib/coastline-binary.js';
-import { viewport, mercator, latitude, prepareRings, drawLand, flowAt } from './world-geometry.js';
+import { viewport, mercator, latitude, prepareRings, packRings, drawLand, flowAt } from './world-geometry.js';
 
 const priority = [
   'Rockaway Beach',
@@ -33,15 +34,6 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-const pointName = (x, y) =>
-  Math.abs(y).toFixed(2) +
-  '°' +
-  (y < 0 ? 'S' : 'N') +
-  ' ' +
-  Math.abs(x).toFixed(2) +
-  '°' +
-  (x < 0 ? 'W' : 'E');
-
 export function createWorld(canvas, base, overview, spots, select) {
   const root = canvas.closest('.atlas');
   const one = (s) => root.querySelector(s);
@@ -54,7 +46,7 @@ export function createWorld(canvas, base, overview, spots, select) {
     maxBytes: 64 * 1024 * 1024,
     maxRawBytes: 32 * 1024 * 1024,
   });
-  const coarse = prepareRings(overview);
+  const coarse = packRings(prepareRings(overview));
   let detail = null,
     requested = false;
   let view,
@@ -98,6 +90,7 @@ export function createWorld(canvas, base, overview, spots, select) {
       canvas.dataset.cache = region?.covers(view) ? 'week' : 'frames';
       if (!dragging) prepareWindow();
     },
+    view: () => view,
     ready: () => !!data,
     moving: () => dragging || scrubbing,
     size: () => clamp(0.73 + Math.log2(zoom) * 0.055, 0.73, 1),
@@ -143,9 +136,23 @@ export function createWorld(canvas, base, overview, spots, select) {
     try {
       const response = await fetch('assets/coastline-hires.bin');
       if (!response.ok) return;
-      const binary = parseCoastlineBinary(await response.arrayBuffer());
-      detail = prepareRings(binary);
-      if (zoom >= 10) field.fit();
+      const bytes = await response.arrayBuffer();
+      if (typeof Worker === 'function') {
+        const worker = new Worker(new URL('./world-coast-worker.js', import.meta.url), { type: 'module' });
+        try {
+          detail = await new Promise((resolve, reject) => {
+            worker.onmessage = (e) => resolve(e.data);
+            worker.onerror = reject;
+            worker.postMessage(bytes, [bytes]);
+          });
+        } finally {
+          worker.terminate();
+        }
+      } else {
+        detail = packRings(prepareRings(parseCoastlineBinary(bytes)));
+      }
+      // A gesture already schedules the full redraw at its end.
+      if (zoom >= 10 && !dragging) field.fit();
     } catch {
       /* The overview stays usable on limited connections. */
     }
@@ -186,7 +193,7 @@ export function createWorld(canvas, base, overview, spots, select) {
   function go(x, y, z) {
     zoom = clamp(z, 1, 512);
     lon = normLon180(x);
-    const max = Math.max(0, 180 - (view.height * 180) / (view.width * zoom));
+    const max = Math.max(0, 180 - (canvas.offsetHeight * 180) / (canvas.offsetWidth * zoom));
     lat = latitude(clamp(mercator(y), -max, max));
     one('.minus').disabled = zoom <= 1;
     one('.plus').disabled = zoom >= 512;
@@ -205,17 +212,15 @@ export function createWorld(canvas, base, overview, spots, select) {
       field.fit();
     }, 90);
   }
-  function choose(spot, center = false) {
-    selected = spot;
-    if (center) go(spot.ln, spot.la, Math.max(zoom, 32));
-    else markSpots();
+  function choose(spot, searchResult = false, distance = null) {
     results.hidden = true;
     search.value = '';
-    select(spot);
+    select(spot, { focus: searchResult ? 'region' : 'nearby', distance });
   }
   function jump(x, y) {
     const [ln, la] = view.unproject(x, y);
-    choose({ n: pointName(ln, la), ln, la });
+    const nearest = nearestSpot(spots, la, ln);
+    if (nearest) choose(nearest.spot, false, nearest.km);
   }
   function url(layer, i) {
     return base + (layer ? 'swell' : 'wind') + '_f' + String(FORECAST_HOURS[i]).padStart(3, '0') + '.bin';
@@ -308,13 +313,14 @@ export function createWorld(canvas, base, overview, spots, select) {
   one('.plus').onclick = () => go(lon, lat, zoom * 2);
   one('.minus').onclick = () => go(lon, lat, zoom / 2);
   one('.reset').onclick = () => go(2, 16, 1);
-  canvas.addEventListener(
+  one('.seamap').addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
       zoomAt(
-        e.offsetX,
-        e.offsetY,
+        e.clientX - rect.left,
+        e.clientY - rect.top,
         zoom * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -160, 160) * 0.004),
       );
     },
@@ -408,12 +414,13 @@ export function createWorld(canvas, base, overview, spots, select) {
     show,
     fit: field.fit,
     motion: field.motion,
-    highlight(spot, center = false) {
+    highlight(spot, focus) {
       selected = spot;
-      if (view) {
-        if (center) go(spot.ln, spot.la, 32);
-        else markSpots();
-      }
+      // A new region needs context even if the previous spot was fully zoomed in.
+      if (focus) {
+        const level = canvas.offsetHeight > 0.62 * canvas.offsetWidth ? 48 : 32;
+        go(spot.ln, spot.la, focus === 'region' ? level : Math.max(level, zoom));
+      } else if (view) markSpots();
     },
   };
 }

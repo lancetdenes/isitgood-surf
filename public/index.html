@@ -35,134 +35,150 @@
                 ><span>Pause</span>
               </button>
             </nav>
-            <div class="atlas">
-              <div class="world-nav" hidden>
-                <div class="finder">
-                  <input
-                    type="search"
-                    class="spot-search"
-                    placeholder="Find a spot"
-                    aria-label="Find a surf spot"
-                    autocomplete="off"
-                  />
-                  <div class="matches" hidden></div>
+            <div class="workspace">
+              <div class="atlas">
+                <div class="world-nav" hidden>
+                  <div class="finder">
+                    <input
+                      type="search"
+                      class="spot-search"
+                      placeholder="Find a spot"
+                      aria-label="Find a surf spot"
+                      autocomplete="off"
+                    />
+                    <div class="matches" hidden></div>
+                  </div>
+                  <div class="zoom">
+                    <button type="button" class="reset" aria-label="Reset world view">Reset</button>
+                    <button type="button" class="minus" aria-label="Zoom out" disabled>−</button>
+                    <button type="button" class="plus" aria-label="Zoom in">+</button>
+                  </div>
                 </div>
-                <div class="zoom">
-                  <button type="button" class="reset" aria-label="Reset world view">Reset</button>
-                  <button type="button" class="minus" aria-label="Zoom out" disabled>−</button>
-                  <button type="button" class="plus" aria-label="Zoom in">+</button>
+                <div class="seamap">
+                  <canvas role="img" aria-label="Wind around the world"></canvas>
+                  <div hidden class="world-status" role="status"></div>
+                  <div class="labels" role="group" aria-label="Forecast locations"></div>
                 </div>
-              </div>
-              <div class="seamap">
-                <canvas role="img" aria-label="Wind around the world"></canvas>
-                <div hidden class="world-status" role="status"></div>
-                <div class="labels" role="group" aria-label="Forecast locations"></div>
-              </div>
-              <div class="scale">
-                <div class="key">
-                  <span class="keyname"></span>
-                  <div class="meter"><div class="ramp"></div></div>
+                <div class="scale">
+                  <div class="key">
+                    <span class="keyname"></span>
+                    <div class="meter"><div class="ramp"></div></div>
+                  </div>
+                  <a href="https://www.soest.hawaii.edu/pwessel/gshhg/" target="_blank" rel="noopener"
+                    >GSHHG 2.3.7</a
+                  >
                 </div>
-                <a href="https://www.soest.hawaii.edu/pwessel/gshhg/" target="_blank" rel="noopener"
-                  >GSHHG 2.3.7</a
-                >
+                <button type="button" class="rank-preview" hidden>
+                  <span><strong></strong><span class="preview-time"></span></span>
+                  <span>Forecast →</span>
+                </button>
               </div>
-            </div>
-            <div class="leaders" hidden>
-              <div class="rankoptions">
-                <nav aria-label="Type of spot">
-                  <button type="button" data-source="0">Known</button
-                  ><button type="button" data-source="1">Mysto</button>
-                </nav>
-                <nav aria-label="Rank by">
-                  <button type="button" data-mode="0">Selected time</button
-                  ><button type="button" data-mode="1">This week</button
-                  ><button type="button" data-mode="2">Next week</button>
-                </nav>
-              </div>
-              <div class="pending" role="status">Loading rankings…</div>
-              <div class="rankbody" hidden>
-                <table class="ranktable" aria-label="Global surf rankings">
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col">Spot</th>
-                      <th scope="col">Waves</th>
-                      <th scope="col">Wind</th>
-                      <th class="peakhead" scope="col">Peak<span class="long"> · ET</span></th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-                <div class="rankpages">
-                  <span></span>
-                  <nav aria-label="Ranking pages">
-                    <button type="button" class="prev">Previous</button
-                    ><button type="button" class="next">Next</button>
+              <div class="leaders" hidden>
+                <div class="rankoptions">
+                  <nav aria-label="Type of spot">
+                    <button type="button" data-source="0">Known</button
+                    ><button type="button" data-source="1">Mysto</button>
+                  </nav>
+                  <nav aria-label="Rank by">
+                    <button type="button" data-mode="0">Selected time</button
+                    ><button type="button" data-mode="1">This week</button
+                    ><button type="button" data-mode="2">Next week</button>
                   </nav>
                 </div>
-                <div class="ranknote"></div>
-              </div>
-            </div>
-            <div class="maptime">
-              <div class="ticks" aria-hidden="true"></div>
-              <input
-                class="track"
-                type="range"
-                min="0"
-                max="56"
-                step="1"
-                value="0"
-                aria-label="Map forecast time in three-hour steps"
-              />
-              <nav class="days" aria-label="Forecast day"></nav>
-            </div>
-            <div class="station">
-              <h3></h3>
-              <div class="readout">
-                <span><small>Wind</small><span class="winds"></span></span>
-                <span><small>Offshore waves</small><span class="waves"></span></span>
-              </div>
-              <button type="button" class="open">Week →</button>
-            </div>
-            <div class="map-ratings rating-line" hidden></div>
-            <div class="chart" hidden>
-              <div class="charthead">
-                <h3></h3>
-                <a class="see-world" hidden>Show on map</a>
-                <button type="button" class="back">← Map</button>
-              </div>
-              <nav class="days" aria-label="Day of the week"></nav>
-              <div class="rating-line"></div>
-              <div class="plotset">
-                <div class="reading">
-                  <h3>Offshore waves</h3>
-                  <span class="waves"></span>
+                <div class="pending" role="status">Loading rankings…</div>
+                <div class="rankbody" hidden>
+                  <table class="ranktable" aria-label="Global surf rankings">
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Spot</th>
+                        <th scope="col">Waves</th>
+                        <th scope="col">Wind</th>
+                        <th class="peakhead" scope="col">Peak<span class="long"> · ET</span></th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                  <div class="rankpages">
+                    <span></span>
+                    <nav aria-label="Ranking pages">
+                      <button type="button" class="prev">Previous</button
+                      ><button type="button" class="next">Next</button>
+                    </nav>
+                  </div>
+                  <div class="ranknote"></div>
                 </div>
-                <svg
-                  class="plot"
-                  role="img"
-                  aria-label="Offshore wave height in feet and direction of travel. The selected day is black."
-                ></svg>
-                <div class="reading">
-                  <h3>Wind</h3>
-                  <span class="winds"></span>
-                </div>
-                <svg
-                  class="plot"
-                  role="img"
-                  aria-label="Wind speed in miles per hour and direction of travel. The selected day is black."
-                ></svg>
-                <input
-                  class="probe"
-                  type="range"
-                  min="0"
-                  max="56"
-                  step="1"
-                  value="0"
-                  aria-label="Forecast time in three-hour steps"
-                />
               </div>
+              <section class="dashboard" aria-label="Spot forecast">
+                <div class="window-note" hidden>
+                  <span>Next week · Lower confidence</span>
+                  <button class="this-week" type="button">This week</button>
+                </div>
+                <div class="maptime">
+                  <div class="ticks" aria-hidden="true"></div>
+                  <input
+                    class="track"
+                    type="range"
+                    min="0"
+                    max="56"
+                    step="1"
+                    value="0"
+                    aria-label="Map forecast time in three-hour steps"
+                  />
+                  <nav class="days" aria-label="Forecast day"></nav>
+                </div>
+                <div class="station">
+                  <div class="place">
+                    <h3></h3>
+                    <div class="region"></div>
+                  </div>
+                  <div class="readout">
+                    <span class="condition"><small>Conditions</small><span class="grade"></span></span>
+                    <span><small>Wind</small><span class="winds"></span></span>
+                    <span><small>Offshore waves</small><span class="waves"></span></span>
+                  </div>
+                  <button type="button" class="open">Forecast →</button>
+                  <button type="button" class="back" hidden>← Rankings</button>
+                  <button type="button" class="close" aria-label="Close forecast" hidden>×</button>
+                </div>
+                <div class="map-ratings rating-line" hidden></div>
+                <div class="trends" hidden>
+                  <div class="range-switch">
+                    <h3>Forecast</h3>
+                    <button type="button" data-span="day" aria-pressed="true">Day</button>
+                    <button type="button" data-span="week" aria-pressed="false">Week</button>
+                  </div>
+                  <div class="plotset">
+                    <div class="reading">
+                      <h3>Offshore waves</h3>
+                      <span class="waves"></span>
+                    </div>
+                    <svg
+                      class="plot"
+                      role="img"
+                      aria-label="Offshore wave height in feet and direction of travel."
+                    ></svg>
+                    <div class="reading">
+                      <h3>Wind</h3>
+                      <span class="winds"></span>
+                    </div>
+                    <svg
+                      class="plot"
+                      role="img"
+                      aria-label="Wind speed in miles per hour and direction of travel."
+                    ></svg>
+                    <input
+                      class="probe"
+                      type="range"
+                      min="0"
+                      max="56"
+                      step="1"
+                      value="0"
+                      aria-label="Hourly surf forecast"
+                    />
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
           <noscript>Enable JavaScript to see the forecast.</noscript>

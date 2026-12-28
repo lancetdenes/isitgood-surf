@@ -1,3 +1,4 @@
+import { eachSeed } from './flow-seeds.js';
 import { mixConditions } from './hourly.js';
 // Project the GSHHG 2.3.7 coastline in assets/bight.path at 1000 units per
 // degree longitude and 1318 per degree latitude from 75°W, 42°N.
@@ -16,12 +17,14 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
     top,
     dpr = 1,
     lines = [],
-    time = 0,
+    phases = new Map(),
     frameID = 0,
     lastTick = 0;
   const wash = document.createElement('canvas');
   const paint = wash.getContext('2d');
-  let moving = false;
+  let moving = false,
+    pixels,
+    travel;
   // The coastline is independent of hour and layer. Keep it at display
   // resolution while sampling the smoothly varying field on a smaller grid.
   function fit() {
@@ -59,13 +62,15 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
     lines = [];
     moving = !!world?.moving();
     if (!world || world.ready()) {
-      const step = moving ? 7 : world ? (width < 600 ? 1.5 : 2.5) : 5;
+      // At high zoom each model cell spans many screen pixels.
+      const detail = width < 600 ? 1.5 : 2.5;
+      const step = moving ? 8 : world ? clamp(world.view().scale / 20, detail, 6) : 5;
       const w = Math.ceil(width / step),
         h = Math.ceil(height / step);
       if (wash.width !== w) wash.width = w;
       if (wash.height !== h) wash.height = h;
       const image = paint.createImageData(w, h);
-      const pixels = image.data;
+      pixels = image.data;
       for (let y = 0, k = 0; y < h; y++) {
         for (let x = 0; x < w; x++, k += 4) {
           const value = flow(((x + 0.5) * width) / w, ((y + 0.5) * height) / h)[2];
@@ -93,84 +98,69 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
   function seed() {
     if (!width || !height) return;
 
-    let a = 82713;
-    function rnd() {
-      a = (Math.imul(1664525, a) + 1013904223) >>> 0;
-      return a / 4294967296;
-    }
     const size = world ? world.size() : 1;
     const step = (layer ? 38 : 23) * size * (width < 500 ? 0.83 : 1);
-    for (let y = -80; y < height + 80; y += step) {
-      for (let x = -80; x < width + 80; x += step) {
-        const x0 = x + step * rnd(),
-          y0 = y + step * rnd(),
-          offset = rnd(),
-          ink = rnd(),
-          head = rnd() < 0.26;
-        const [dx, dy, value, per] = flow(x0, y0);
-        if (value < 0.08) continue;
-        const ratio = clamp(value / (layer ? 10 : 38), 0.025, 1.25);
-        const length = size * (layer ? 7 + ratio * 16 : 8 + ratio * 37);
-        const speed = layer ? 4 + per * 1.03 : 3 + value * 0.72;
-        // A tangent is enough during a gesture. Trace the full curved
-        // streamline once the viewport or selected hour settles.
-        if (moving) {
-          const route = [
-            [x0 - 65 * dx, y0 - 65 * dy],
-            [x0 + 65 * dx, y0 + 65 * dy],
-          ];
-          lines.push({ route, speed, length, head, ink, offset, ratio, per, value });
-          continue;
-        }
-        const route = [[x0, y0]],
-          strength = [value];
-        for (const sign of [-1, 1]) {
-          let px = x0,
-            py = y0;
-          for (let i = 0; i < 13; i++) {
-            const q = flow(px, py);
-            if (q[2] > 0.08) {
-              px += sign * 5 * q[0];
-              py += sign * 5 * q[1];
-            } else {
-              px += sign * 5 * dx;
-              py += sign * 5 * dy;
-            }
-            if (sign < 0) route.unshift([px, py]);
-            else route.push([px, py]);
-            if (sign < 0) strength.unshift(q[2] || value);
-            else strength.push(q[2] || value);
-          }
-        }
-        lines.push({ route, speed, length, head, ink, offset, ratio, per, strength });
+    travel = step * (layer ? 0.95 : 1.35);
+    const view = world ? world.view() : { width, height, left: -180, top: 180, scale: width / 360 };
+    const previous = phases;
+    phases = new Map();
+    eachSeed(view, step, (x, y, offset, ink, head, fade, key) => {
+      const [dx, dy, value, per] = flow(x, y);
+      if (value < 0.08) return;
+      const ratio = clamp(value / (layer ? 10 : 38), 0.025, 1.25);
+      const length = size * (layer ? 7 + ratio * 16 : 8 + ratio * 32);
+      const speed = layer ? 4 + per * 1.03 : 3 + value * 0.72;
+      // A short quadratic follows the local wind. Use the same path during
+      // the gesture and at rest, without tracing 26 grid samples per mark.
+      let bend = 0;
+      if (!layer) {
+        const [u, v] = flow(x - dx * 12, y - dy * 12);
+        bend = clamp(u * dy - v * dx, -0.38, 0.38) / 24;
       }
-    }
+      // Carry the live phase across zooms and forecast changes. Computing
+      // it from elapsed time would amplify small changes in speed forever.
+      const phase = previous.get(key)?.phase ?? offset;
+      const mark = {
+        x,
+        y,
+        dx,
+        dy,
+        bend,
+        speed,
+        length,
+        head,
+        ink,
+        phase,
+        ratio,
+        per,
+        fade,
+        color: hue(value, layer),
+      };
+      phases.set(key, mark);
+      lines.push(mark);
+    });
   }
-  function along(route, p) {
-    const i = moving ? clamp(p / 130, 0, 0.9999) : clamp(p / 5, 0, 25.9999),
-      n = Math.floor(i),
-      m = i - n;
-    return [route[n][0] * (1 - m) + route[n + 1][0] * m, route[n][1] * (1 - m) + route[n + 1][1] * m];
-  }
-  function render() {
+  function render(dt = 0) {
     if (!width) return;
     ctx.clearRect(0, 0, width, height);
     if (!world || world.ready()) ctx.drawImage(wash, 0, 0, width, height);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const s of lines) {
-      const phase = (s.offset + (time * s.speed) / 72) % 1;
-      const pos = 48 + phase * 72;
-      const [x, y] = along(s.route, pos);
+      const phase = (s.phase = (s.phase + (dt * s.speed) / travel) % 1);
+      const pos = (phase - 0.5) * travel + (layer ? 0 : s.length / 2);
+      const curve = s.bend * pos * pos;
+      const x = s.x + s.dx * pos - s.dy * curve;
+      const y = s.y + s.dy * pos + s.dx * curve;
       if (x < -54 || y < -54 || x > width + 54 || y > height + 54) continue;
-      if (layer && !flow(x, y)[2]) continue;
-      const [bx, by] = along(s.route, pos - 2);
-      const angle = Math.atan2(y - by, x - bx);
-      const fade = Math.min(1, phase * 6, (1 - phase) * 6);
-      const cell = Math.floor(pos / 5),
-        mix = pos / 5 - cell;
-      const mag = moving ? s.value : s.strength[cell] * (1 - mix) + s.strength[cell + 1] * mix;
-      ctx.strokeStyle = hue(mag, layer);
+      if (layer && x >= 0 && y >= 0 && x < width && y < height) {
+        const cell =
+          Math.floor((y * wash.height) / height) * wash.width + Math.floor((x * wash.width) / width);
+        if (!pixels[cell * 4 + 3]) continue;
+      }
+      const angle = Math.atan2(s.dy, s.dx) + Math.atan(2 * s.bend * pos);
+      const fade = s.fade * Math.min(1, phase * 6, (1 - phase) * 6);
+      ctx.strokeStyle = s.color;
       const alpha = fade * (0.79 + 0.19 * s.ratio) * (0.79 + 0.28 * s.ink);
       if (layer) {
         ctx.save();
@@ -190,15 +180,19 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
         ctx.restore();
       } else {
         ctx.lineWidth = 1.15 + s.ratio * 0.84;
-        const len = Math.min(47, s.length);
-        for (let j = 0; j < 5; j++) {
-          const [ax, ay] = along(s.route, pos - (len * j) / 5);
-          const [tx, ty] = along(s.route, pos - (len * (j + 1)) / 5);
-          ctx.globalAlpha = Math.min(0.96, alpha * (1 - j * 0.19));
+        let ax = x,
+          ay = y;
+        for (let j = 1; j <= 3; j++) {
+          const p = pos - (s.length * j) / 3;
+          const tx = s.x + s.dx * p - s.dy * s.bend * p * p;
+          const ty = s.y + s.dy * p + s.dx * s.bend * p * p;
+          ctx.globalAlpha = Math.min(0.96, alpha * (1 - (j - 1) * 0.35));
           ctx.beginPath();
           ctx.moveTo(ax, ay);
           ctx.lineTo(tx, ty);
           ctx.stroke();
+          ax = tx;
+          ay = ty;
         }
       }
       if (s.head) {
@@ -230,9 +224,8 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
     frameID = 0;
     if (document.hidden) return;
     if (!moving && lines.length && now - lastTick > 32) {
-      time += Math.min(60, now - lastTick) / 1000;
+      render(Math.min(60, now - lastTick) / 1000);
       lastTick = now;
-      render();
     }
     frameID = requestAnimationFrame(loop);
   }
@@ -247,5 +240,8 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
     if (!width || canvas.offsetWidth !== width || canvas.offsetHeight !== height) fit();
     else update();
   }
-  return { motion, show, fit };
+  function unproject(x, y) {
+    return [(left + x / scale) / 1000 - 75, 42 - (top + y / scale) / 1318];
+  }
+  return { motion, show, fit, unproject };
 }

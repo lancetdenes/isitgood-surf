@@ -57,28 +57,45 @@ export function prepareRings(input) {
   return rings.sort((a, b) => b.span - a.span);
 }
 
+// Store each ring's length and bounds immediately before the projected xy
+// pairs. A single pass can skip islands outside the current viewport.
+export function packRings(rings) {
+  const packed = new Float32Array(rings.reduce((n, r) => n + 6 + r.xy.length, 0));
+  let k = 0;
+  for (const { xy, left, right, top, bottom, span } of rings) {
+    packed.set([xy.length, left, right, top, bottom, span], k);
+    packed.set(xy, k + 6);
+    k += 6 + xy.length;
+  }
+  return packed;
+}
+
 export function drawLand(pen, rings, view, moving = false) {
   const { width, height, left, top, scale } = view;
   const right = left + width / scale,
     bottom = top - height / scale;
   const path = new Path2D();
   const tolerance = moving ? 1.6 : 0.35;
-  for (const ring of rings) {
-    if (ring.span * scale < (moving ? 3 : 0.85)) break;
-    if (ring.bottom > top || ring.top < bottom) continue;
-    const points = ring.xy;
-    for (let shift = 360 * Math.ceil((left - ring.right) / 360); ring.left + shift <= right; shift += 360) {
+  for (let k = 0; k < rings.length; ) {
+    const start = k + 6;
+    const west = rings[k + 1],
+      east = rings[k + 2];
+    if (rings[k + 5] * scale < (moving ? 3 : 0.85)) break;
+    const outsideView = rings[k + 4] > top || rings[k + 3] < bottom;
+    k = start + rings[k];
+    if (outsideView) continue;
+    for (let shift = 360 * Math.ceil((left - east) / 360); west + shift <= right; shift += 360) {
       let px,
         py,
         side = 0;
-      for (let i = 0; i < points.length; i += 2) {
-        const x = (points[i] + shift - left) * scale,
-          y = (top - points[i + 1]) * scale;
+      for (let i = start; i < k; i += 2) {
+        const x = (rings[i] + shift - left) * scale,
+          y = (top - rings[i + 1]) * scale;
         // Skip stretches entirely beyond one edge. Keep the last vertex
         // before re-entry so clipping doesn't move a visible coastline.
         const outside = (x < -2 ? 1 : x > width + 2 ? 2 : 0) | (y < -2 ? 4 : y > height + 2 ? 8 : 0);
         if (!outside && !side && Math.abs(x - px) < tolerance && Math.abs(y - py) < tolerance) continue;
-        if (!i) path.moveTo(x, y);
+        if (i === start) path.moveTo(x, y);
         else if (!outside || side !== outside) {
           if (side) path.lineTo(px, py);
           path.lineTo(x, y);

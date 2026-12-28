@@ -23,18 +23,18 @@ export function haversineKm(lat1, lng1, lat2, lng2) {
   const dLng = toRad(lng2 - lng1);
   const a = Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
+  return 2 * R * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
 /** Nearest spot by great-circle distance. Returns {spot, km} or null. */
 export function nearestSpot(spots, lat, lng) {
   if (!Array.isArray(spots) || !spots.length) return null;
-  // Cheap pre-filter: skip spots more than ~2 degrees away in either axis
-  // (>10 km snap threshold is well inside 2 degrees everywhere on Earth).
+  // Latitude separation bounds the great-circle distance from below.
+  // Keep searching across oceans and the date line until we have a closer hit.
   let best = null, bestKm = Infinity;
   for (const s of spots) {
     const dLat = Math.abs(s.la - lat);
-    if (dLat > 2) continue;
+    if (R * toRad(dLat) >= bestKm) continue;
     const km = haversineKm(lat, lng, s.la, s.ln);
     if (km < bestKm) { bestKm = km; best = s; }
   }

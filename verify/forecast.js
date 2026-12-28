@@ -38,6 +38,18 @@ async function verifyOutlook(browser) {
   await page.goto(url);
   await page.locator('.station .winds').waitFor();
   const time = page.locator('time');
+  async function centeredMarker() {
+    const marker=page.locator('.port[aria-pressed=true]');
+    await marker.waitFor();
+    await page.waitForFunction(() => {
+      const el=document.querySelector('.port[aria-pressed=true]');
+      if(!el) return false;
+      const parent=el.parentElement.getBoundingClientRect();
+      const rect=el.getBoundingClientRect();
+      return Math.abs(rect.left+rect.width/2-parent.left-parent.width/2)<4 &&
+        Math.abs(rect.top+rect.height/2-parent.top-parent.height/2)<24;
+    });
+  }
   assert.ok(await page.evaluate(() => Math.abs(Date.now() - Date.parse(document.querySelector('time').dateTime)) <= 5400000));
   const station = page.locator('.station h3');
   assert.equal(await station.textContent(), 'Rockaway Beach');
@@ -67,17 +79,25 @@ async function verifyOutlook(browser) {
   await page.locator('.map-ratings .peak-time').click();
   assert.ok((await page.locator('.map-ratings .peak-time').innerText()).includes(
     (await page.locator('.map-ratings .current-score strong').innerText()).split(' ').at(-1)));
-  await page.locator('.open').click();
-  assert.equal(await page.locator('.chart .mark').count(),2);
+  assert.ok(await page.locator('.seamap').isVisible());
+  assert.equal(await page.locator('.trends .mark').count(),2);
+  await page.locator('[data-span="week"]').click();
   await page.locator('.probe').press('ArrowRight');
   const selected = await time.innerText();
   await checkLayout('charts');
-  await page.locator('.back').click();
+  await page.locator('.close').click();
   assert.equal(await time.innerText(), selected);
   await page.setViewportSize({width:390,height:844});
   await checkLayout('waves-phone');
   await page.locator('.pumping').click();
   await page.locator('.destination').first().waitFor();
+  await page.locator('.rank-preview').waitFor();
+  await centeredMarker();
+  const currentHour=await time.getAttribute('datetime');
+  await page.locator('.rank-preview').click();
+  await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
+  assert.equal(await time.getAttribute('datetime'),currentHour);
+  await page.locator('.back').click();
   for (const group of ['Known','Mysto']) {
     await page.getByRole('button',{name:group,exact:true}).click();
     for (const mode of ['Selected time','This week','Next week']) {
@@ -87,10 +107,28 @@ async function verifyOutlook(browser) {
     await checkLayout(group+'-phone');
     await page.locator('.next').click();
     assert.match(await page.locator('.rankpages span').first().innerText(), /9–16/);
-    await page.locator('.destination').first().click();
+    const row = page.locator('.destination').nth(1);
+    const name = await row.evaluate(el => el.firstChild.textContent);
+    const peak = (await page.locator('.ranktable tbody tr').nth(1).locator('td').last().textContent()).trim();
+    await row.click();
+    await page.locator('.global .seamap').waitFor();
+    assert.equal(await station.innerText(),name);
+    await centeredMarker();
+    const shownInNY = await time.evaluate(el => {
+      const fmt = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',day:'numeric',hour:'numeric',hour12:true});
+      const parts=Object.fromEntries(fmt.formatToParts(new Date(el.dateTime)).map(p=>[p.type,p.value]));
+      return parts.weekday+' '+parts.day+' '+parts.hour+' '+parts.dayPeriod.toLowerCase();
+    });
+    assert.equal(shownInNY,peak,'dashboard opens at the ranked peak, translated to spot time');
+    await page.locator('.world-status').waitFor({state:'hidden'});
+    assert.equal(await page.locator('.minus').isDisabled(),false);
+    await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
+    await checkLayout('ranked-'+group);
     await page.locator('.probe').press('End');
     assert.match(await page.locator('.directionnote').innerText(), /6-hour/);
     await checkLayout('peak-phone');
+    await page.locator('.this-week').click();
+    assert.equal(await page.locator('.window-note').isVisible(),false);
     await page.locator('.back').click();
     await page.locator('.prev').click();
   }
@@ -99,7 +137,7 @@ async function verifyOutlook(browser) {
   await page.locator('[data-layer="0"]').click();
   await checkLayout('small-wind');
   assert.equal(await page.locator('.maptime .day-score').count(),7);
-  await page.locator('.world').click();
+  await page.goto(url);
   await page.locator('.global .seamap').waitFor();
   assert.equal(new URL(page.url()).pathname,'/');
   await page.locator('.world-status').waitFor({state:'hidden'});
@@ -115,13 +153,13 @@ async function verifyOutlook(browser) {
   assert.match(await ramp.innerText(), /20\+/);
   await checkLayout('world-waves');
   await page.getByRole('button',{name:'Pipeline',exact:true}).click();
-  await page.locator('.station .open:enabled').waitFor();
+  await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
   assert.equal(await station.textContent(),'Pipeline');
   assert.equal(await page.locator('.maptime .day-score').count(),7);
   console.log('World spot', await station.innerText(),await time.innerText(),await page.locator('.map-ratings .score-head').innerText());
   await page.locator('.spot-search').fill('mavericks');
   await page.locator('.matches button').first().click();
-  await page.locator('.station .open:enabled').waitFor();
+  await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
   assert.equal(await station.textContent(),'Mavericks');
   await page.locator('.plus').click();
   await page.locator('.minus').click();
@@ -153,17 +191,22 @@ async function verifyOutlook(browser) {
   await page.locator('.maptime .days button').nth(2).click();
   await page.locator('.world-status').waitFor({state:'hidden'});
   await checkLayout('world-zoom');
-  await page.locator('.open').click();
-  assert.equal(await page.locator('.chart .day-score').count(),7);
+  await page.locator('[data-span="week"]').click();
+  assert.equal(await page.locator('.dashboard .day-score').count(),7);
+  assert.ok(await page.locator('.seamap').isVisible());
   await checkLayout('world-week');
-  await page.locator('.back').click();
+  await page.locator('.close').click();
   await page.locator('.reset').click();
   await page.locator('.minus:disabled').waitFor();
   await page.getByRole('button',{name:'Pipeline',exact:true}).waitFor();
   await page.locator('.world-status').waitFor({state:'hidden'});
   await page.locator('.seamap canvas').click({position:{x:366,y:355}})
-  await page.locator('.station .open:enabled').waitFor();
-  assert.match(await station.innerText(),/°/);
+  await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
+  assert.doesNotMatch(await station.innerText(),/°/);
+  assert.match(await page.locator('.region').innerText(),/km from selection/);
+  await page.locator('.world-status').waitFor({state:'hidden'});
+  await centeredMarker();
+  await checkLayout('snap');
   await page.locator('.tools').click();
   await page.locator('#buoys-btn').waitFor();
   assert.deepEqual(errors, []);

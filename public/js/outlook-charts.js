@@ -1,145 +1,88 @@
-import { scales } from './outlook-data.js';
+import { scales, daysFor } from './outlook-data.js';
+
+// Wind and waves share an hourly cursor, axis and hit area. Only the marker
+// moves when scrubbing within the current date or week.
 export function createCharts(container) {
-  const charts = [...container.querySelectorAll('.plot')],
-    field = container.querySelector('.probe');
-  const fix = (n) => Math.round(n * 100) / 100;
-  function curve(nums, x, y) {
-    const a = nums.map((v, i) => [x(i), y(v)]);
-    const t = a.map((p, i) => {
-      if (!i) return a[1][1] - p[1];
-      if (i === a.length - 1) return p[1] - a[i - 1][1];
-      const u = p[1] - a[i - 1][1],
-        v = a[i + 1][1] - p[1];
-      return u * v <= 0 ? 0 : (2 * u * v) / (u + v);
-    });
-    let d = 'M' + fix(a[0][0]) + ' ' + fix(a[0][1]);
-    for (let i = 1; i < a.length; i++) {
-      const [from, z] = a[i - 1],
-        [to, w] = a[i],
-        h = (to - from) / 3;
-      d += 'C' + [from + h, z + t[i - 1] / 3, to - h, w - t[i] / 3, to, w].map(fix).join(' ');
+  const charts = [...container.querySelectorAll('.plot')];
+  const field = container.querySelector('.probe');
+  const round = (n) => Math.round(n * 100) / 100;
+  let plots = [];
+  function drawCharts(data, times, week, cursor) {
+    plots = [];
+    const w = charts[0].clientWidth,
+      h = charts[0].clientHeight;
+    if (!w || !h || !data.length) return;
+    const left = 25,
+      end = w - 14,
+      edge = h - 34,
+      n = data.length;
+    const x = (i) => round(n === 1 ? (left + end) / 2 : left + (i * (end - left)) / (n - 1));
+    field.style.left = left + 'px';
+    field.style.width = end - left + 'px';
+    const ticks = [];
+    if (week) {
+      for (const d of daysFor(times)) ticks.push({ i: Math.round((d.first + d.last) / 2), text: d.weekday });
+    } else {
+      const interval = w < 370 ? 4 : 3;
+      times.forEach((t, i) => {
+        if (t.hour24 % interval === 0) ticks.push({ i, text: t.clock.replace(' ', '').replace(/m$/, '') });
+      });
+      if (!ticks.length) ticks.push({ i: 0, text: times[0].clock });
     }
-    return d;
-  }
-  const plots = [];
-  let forecast, days;
-  function drawCharts(data, groups, steps, cursor) {
-    forecast = data;
-    days = groups;
-    const w = Math.round(charts[0].getBoundingClientRect().width),
-      h = Math.round(charts[0].getBoundingClientRect().height);
-    if (!w || !h) return;
-    const left = parseFloat(getComputedStyle(container.querySelector('.days')).marginLeft);
-    const space = w - left;
-    const n = forecast.length;
-    const x = (i) => left + ((i + 0.5) * space) / n;
-    field.style.left = x(0) + 'px';
-    field.style.width = x(n - 1) - x(0) + 'px';
-    const edge = h - 33;
+    const visibleTicks = ticks.filter(
+      (t, j) => !j || x(t.i) - x(ticks[j - 1].i) >= (t.text.length > 4 ? 42 : 28),
+    );
     charts.forEach((svg, q) => {
-      const id = 'rw-active-' + q;
-      const limit = q ? 10 : 2;
-      const top = Math.max(
-        q ? 20 : 6,
-        Math.ceil(Math.max(...forecast.map((r) => r[q ? 3 : 0])) / limit) * limit,
-      );
-      const y = (v) => edge - ((edge - 13) * v) / top;
-      const values = forecast.map((r) => r[q ? 3 : 0]);
-      const d = curve(values, x, y);
-      const ink = 'rw-hue-' + q;
-      const { levels, ink: colors } = scales[q ? 0 : 1];
-      let body =
-        '<defs><linearGradient id="' +
-        ink +
-        '" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="' +
-        edge +
-        '" y2="' +
-        y(levels.at(-1)) +
-        '">' +
-        levels
-          .map((v, i) => '<stop offset="' + v / levels.at(-1) + '" stop-color="' + colors[i] + '"/>')
-          .join('') +
-        '</linearGradient><clipPath id="' +
-        id +
-        '"><rect class="sectionclip" width="' +
-        space / 7 +
-        '" height="' +
-        h +
-        '"/></clipPath></defs>';
+      const values = data.map((r) => r[q ? 3 : 0]);
+      const step = q ? 10 : 2;
+      const top = Math.max(step * 2, Math.ceil(Math.max(...values) / step) * step);
+      const y = (v) => round(edge - ((edge - 10) * v) / top);
+      const id = 'ink-' + q;
+      const { levels, ink } = scales[q ? 0 : 1];
+      let body = `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${edge}" y2="${y(levels.at(-1))}">`;
+      levels.forEach((v, i) => {
+        body += `<stop offset="${v / levels.at(-1)}" stop-color="${ink[i]}"/>`;
+      });
+      body += '</linearGradient></defs>';
       for (const v of [top, top / 2, 0]) {
-        body += '<text x="0" y="' + fix(y(v) + 4) + '" font-size="12" fill="#555">' + v + '</text>';
-        body +=
-          '<path d="M' +
-          left +
-          ' ' +
-          fix(y(v)) +
-          'H' +
-          w +
-          '" stroke="' +
-          (v ? '#ececec' : '#ccc') +
-          '" fill="none" stroke-width="1"/>';
+        body += `<text x="0" y="${y(v) + 4}" font-size="11" fill="#60676b">${v}</text>
+           <path d="M${left} ${y(v)}H${end}" stroke="#e1e6e8"/>`;
       }
-      body +=
-        '<path d="' +
-        d +
-        '" stroke="url(#' +
-        ink +
-        ')" stroke-opacity=".84" stroke-width="2.1" fill="none" stroke-linecap="round"/>';
-      body +=
-        '<path d="' +
-        d +
-        '" stroke="black" stroke-width="' +
-        3.3 +
-        '" fill="none" stroke-linecap="round" clip-path="url(#' +
-        id +
-        ')"/>';
-      const stride = steps / (w < 470 ? 1 : 2);
-      body +=
-        '<path class="arr" d="M0 6.5V-6.5M-4 -2.5L0 -6.5L4 -2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.45"/>'.repeat(
-          Math.floor(n / stride),
-        );
-      body += '<path class="hairline" stroke="#111" stroke-width="1" d="M0 5V' + edge + '"/>';
-      body += '<circle class="mark" fill="black" stroke="white" stroke-width="1.8" r="5.3"/>';
-      svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      // Gaps in the wave field have no reported height. Leave them blank.
+      for (let i = 0; i < n; ) {
+        if (!q && !values[i]) {
+          i++;
+          continue;
+        }
+        const start = i;
+        let path = 'M' + x(i) + ' ' + y(values[i++]);
+        while (i < n && (q || values[i])) {
+          path += 'L' + x(i) + ' ' + y(values[i++]);
+        }
+        body += `<path d="${path}V${edge}H${x(start)}Z" fill="url(#${id})" opacity=".15"/>
+          <path d="${path}" stroke="url(#${id})" stroke-width="2.2" stroke-linejoin="round" fill="none"/>`;
+      }
+      for (const { i, text } of visibleTicks) {
+        const rot = data[i][q ? 4 : 2] + 180;
+        if (q || values[i])
+          body += `<path transform="translate(${x(i)} ${edge + 11}) rotate(${rot})" d="M0 5V-5M-3.5 -1.5L0 -5L3.5 -1.5" stroke="#48525a" stroke-width="1.4" fill="none"/>`;
+        body += `<text x="${x(i)}" y="${h - 3}" text-anchor="middle" font-size="11" fill="#555">${text}</text>`;
+      }
+      body += `<path class="hairline" stroke="#253039" d="M0 3V${edge}"/>
+        <circle class="mark" fill="#16252c" stroke="white" stroke-width="1.8" r="4.6"/>`;
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
       svg.innerHTML = body;
-      plots[q] = {
-        svg,
-        x,
-        y,
-        q,
-        h,
-        stride,
-        values,
-        space,
-        left,
-        cursor: svg.querySelector('.hairline'),
-        dot: svg.querySelector('.mark'),
-        clip: svg.querySelector('.sectionclip'),
-        arrows: [...svg.querySelectorAll('.arr')],
-      };
+      plots.push({ x, y, q, values, line: svg.querySelector('.hairline'), dot: svg.querySelector('.mark') });
     });
     movePlots(cursor);
   }
   function movePlots(i) {
-    const d = days.find((day) => i >= day.first && i <= day.last);
     for (const p of plots) {
-      const xx = fix(p.x(i));
-      p.clip.setAttribute('x', p.left + (d.first * p.space) / forecast.length);
-      p.clip.setAttribute('width', (p.space * (d.last - d.first + 1)) / forecast.length);
-      p.cursor.setAttribute('transform', 'translate(' + xx + ' 0)');
-      p.dot.setAttribute('cx', xx);
-      p.dot.setAttribute('cy', fix(p.y(p.values[i])));
-      p.arrows.forEach((a, k) => {
-        const at =
-          i >= p.arrows.length * p.stride && k === p.arrows.length - 1 ? i : k * p.stride + (i % p.stride);
-        a.style.display = !p.q && !forecast[at][0] ? 'none' : '';
-        const rot = forecast[at][p.q ? 4 : 2] + 180;
-        a.setAttribute('transform', 'translate(' + fix(p.x(at)) + ' ' + (p.h - 15) + ') rotate(' + rot + ')');
-        a.setAttribute('stroke', at === i ? '#000' : '#757575');
-        a.setAttribute('stroke-width', at === i ? '2' : '1.35');
-      });
+      p.line.setAttribute('transform', 'translate(' + p.x(i) + ' 0)');
+      p.dot.style.display = p.q || p.values[i] ? '' : 'none';
+      p.dot.setAttribute('cx', p.x(i));
+      p.dot.setAttribute('cy', p.y(p.values[i]));
     }
   }
-
   return { drawCharts, movePlots };
 }
