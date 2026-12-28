@@ -183,7 +183,7 @@ function buildDay(el, day, spot) {
     textNode(
       'div',
       (spot.waveKm ? 'Waves sampled ' + Math.round(spot.waveKm) + ' km away. ' : '') +
-        (spot.bearingKm ? 'Coast direction estimated ' + Math.round(spot.bearingKm) + ' km away. ' : '') +
+        (spot.bearingKm ? 'Shoreline direction estimated ' + Math.round(spot.bearingKm) + ' km away. ' : '') +
         'Daily heights and ratings use the best-rated hour. * Estimated between ' +
         step +
         '-hour forecasts.',

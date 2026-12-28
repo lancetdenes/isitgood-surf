@@ -147,9 +147,8 @@ function init(run, grid, shore, base, spots, module) {
     waveTop;
   let pointRequest = 0;
   let inspecting = false,
-    fromRanking = false,
+    selectedRank = null,
     rankHour = visible;
-  let previewId, previewHour;
   let plotWeek = false,
     plotStart = 0,
     plotted = null;
@@ -167,8 +166,7 @@ function init(run, grid, shore, base, spots, module) {
     }
   }
   function daysAt(s) {
-    // The global ranking time selector has a stable calendar across destinations.
-    times = hoursAt(run.time, pumping ? 'America/New_York' : localZone(s));
+    times = hoursAt(run.time, localZone(s));
     const extended = visible > BASE_END;
     const startHour = extended ? BASE_END : 0;
     const dates = daysFor(times.slice(startHour, extended ? times.length : BASE_END + 1));
@@ -221,13 +219,12 @@ function init(run, grid, shore, base, spots, module) {
       if (id !== pickID) return;
       const hit = nearestShore(geometry, la, ln);
       if (!hit) throw Error('No shoreline found');
-      const coord = (v, positive, negative) => Math.abs(v).toFixed(3) + '°' + (v < 0 ? negative : positive);
-      const coordinates = coord(hit.la, 'N', 'S') + ' ' + coord(hit.ln, 'E', 'W');
-      // A name can help orient the reader, but never changes the coordinates.
+      const n = coordinates(hit.la, hit.ln, 3);
       const near = nearestSpot(spots, hit.la, hit.ln);
-      const n = near && near.km < 50 ? 'Near ' + near.spot.n : 'Coast';
-      const r = (approximate ? 'Approximate · ' : '') + coordinates;
-      chooseSpot({ ...hit, n, r, shore: true }, { distance: hit.km });
+      const r = [approximate && 'Approximate', near && near.km < 50 && 'Near ' + near.spot.n]
+        .filter(Boolean)
+        .join(' · ');
+      chooseSpot({ ...hit, n, r, shore: true });
     } catch (error) {
       if (id !== pickID) return;
       shoreStatus.textContent = 'Shoreline unavailable. Try again.';
@@ -328,10 +325,11 @@ function init(run, grid, shore, base, spots, module) {
     if (rankBook || loading) return;
     loading = true;
     const pending = one('.pending');
+    const choice = pointRequest;
     pending.textContent = 'Loading rankings…';
     try {
       rankBook = unpack(await request(base + 'rankings.json'));
-      list();
+      list(choice === pointRequest);
     } catch (error) {
       console.error(error);
       const retry = document.createElement('button');
@@ -349,89 +347,64 @@ function init(run, grid, shore, base, spots, module) {
     el.textContent = text;
     return el;
   };
-  const dot = (n, wave) => {
-    const el = span('', 'ink');
-    el.style.background = hue(n, wave);
-    return el;
-  };
+  function coordinates(la, ln, decimals = 2) {
+    const coord = (v, pos, neg) => Math.abs(v).toFixed(decimals) + '°' + (v < 0 ? neg : pos);
+    return coord(la, 'N', 'S') + ' ' + coord(ln, 'E', 'W');
+  }
   function labelOf(id) {
     const [name, region, la, ln] = rankBook.names[id];
     if (source === 0) return [name, region];
     const label = name.replace(/, [^,]+$/, '');
     const area = region === 'United States of America' ? 'US' : region;
-    const coordinates =
-      Math.abs(la).toFixed(2) +
-      '°' +
-      (la < 0 ? 'S' : 'N') +
-      ' ' +
-      Math.abs(ln).toFixed(2) +
-      '°' +
-      (ln < 0 ? 'W' : 'E');
-    const repeated = rankBook.rows[1][mode ? count - 1 + mode : hourToIndex(visible)].some((ref) => {
+    const position = coordinates(la, ln);
+    if (/^coast\b/i.test(label)) return [position, area === 'unknown' ? '' : area];
+    const repeated = rankBook.rows[1][mode ? count - 1 + mode : hourToIndex(rankHour)].some((ref) => {
       const other = mode ? ref[0] : ref;
       return other !== id && rankBook.names[other][0].replace(/, [^,]+$/, '') === label;
     });
     return [
-      label.startsWith('coast ') ? 'Coast' : label.replace(/^near /, 'Near '),
-      area === 'unknown' ? coordinates : repeated ? area + ' · ' + coordinates : area,
+      label.replace(/^near /, 'Near '),
+      area === 'unknown' ? position : repeated ? area + ' · ' + position : area,
     ];
   }
   function rankSpot(id) {
     const [, , la, ln] = rankBook.names[id];
     const [n, r] = labelOf(id);
-    return spots.find((s) => s.la === la && s.ln === ln && s.n === n) ?? { n, r, la, ln };
+    return (
+      spots.find((s) => s.la === la && s.ln === ln && s.n === n) ?? { n, r, la, ln, pinOnly: source === 1 }
+    );
   }
-  function previewRank(id, k, position) {
-    const s = rankSpot(id);
-    const hour = FORECAST_HOURS[k];
-    const time = timeline(run.time, localZone(s), [hour])[0];
-    one('.rank-preview strong').textContent = position + '. ' + s.n;
-    one('.preview-time').textContent = time.label;
-    one('.rank-preview').hidden = false;
-    one('.rank-preview').onclick = () => openRank(id, hour);
-    if (previewId !== id || previewHour !== hour) {
-      sea.highlight(s, 'region');
-      sea.show(k, layer);
+  // Change selection in place. Rebuilding the table here would lose the
+  // scroll position and keyboard focus on every click.
+  function markRank() {
+    for (const row of all('.ranktable tbody tr')) {
+      const selected = Number(row.dataset.id) === selectedRank;
+      row.classList.toggle('on-map', selected);
+      row.querySelector('.destination').setAttribute('aria-pressed', String(selected));
     }
-    previewId = id;
-    previewHour = hour;
-    canvas.setAttribute('aria-label', (layer ? 'Waves' : 'Wind') + ' at ' + s.n + ', ' + time.label);
   }
-  function list() {
+  function list(selectFirst = true) {
     if (!pumping) return;
-    one('.maptime').hidden = mode !== 0;
     all('[data-source]').forEach((el) =>
       el.setAttribute('aria-pressed', String(+el.dataset.source === source)),
     );
     all('[data-mode]').forEach((el) => el.setAttribute('aria-pressed', String(+el.dataset.mode === mode)));
     one('.peakhead').hidden = !mode;
 
-    if (mode) {
-      const a = eastern[mode === 1 ? 0 : count];
-      const b = eastern[mode === 1 ? count - 1 : eastern.length - 1];
-      one('time').textContent = a.date + ' – ' + b.date + '  ·  ET';
-      one('time').removeAttribute('datetime');
-    } else printHour(visible);
     if (!rankBook) return;
-    const result = rankBook.rows[source][mode ? count - 1 + mode : hourToIndex(visible)];
+    const result = rankBook.rows[source][mode ? count - 1 + mode : hourToIndex(rankHour)];
     const tbody = one('.ranktable tbody');
     const limit = 8,
       offset = page * limit;
     tbody.replaceChildren();
     const rows = result.slice(offset, offset + limit);
-    const current = Math.max(
-      0,
-      rows.findIndex((ref) => (mode ? ref[0] : ref) === previewId),
-    );
+    one('.rank-scroll').scrollTop = 0;
     rows.forEach((ref, n) => {
-      const [id, k] = mode ? ref : [ref, hourToIndex(visible)];
+      const [id, k] = mode ? ref : [ref, hourToIndex(rankHour)];
       const [name, region] = labelOf(id);
       const [h, period, d, s, b] = rankBook.read(id, k);
       const tr = tbody.insertRow();
-      if (n === current) {
-        tr.className = 'on-map';
-        previewRank(id, k, offset + n + 1);
-      }
+      tr.dataset.id = id;
       tr.insertCell().textContent = offset + 1 + n;
       const link = document.createElement('button');
       link.type = 'button';
@@ -439,32 +412,60 @@ function init(run, grid, shore, base, spots, module) {
       const small = document.createElement('small');
       small.textContent = region;
       link.append(name, small);
-      link.setAttribute('aria-label', 'Forecast for ' + name + ', ' + region);
+      link.setAttribute('aria-label', 'Forecast for ' + [name, region].filter(Boolean).join(', '));
       tr.insertCell().append(link);
       const waves = tr.insertCell(),
         wind = tr.insertCell();
-      waves.append(dot(h, true), h.toFixed(1) + ' ft ', span(period + ' s  ' + bearing(d), 'subval'));
-      wind.append(dot(s, false), s + ' mph ', span(bearing(b), 'subval'));
+      waves.append(h.toFixed(1) + ' ft ', span(period + ' s  ' + bearing(d), 'subval'));
+      wind.append(s + ' mph ', span(bearing(b), 'subval'));
       if (mode) {
         const [day, date, hour] = when(k);
         tr.insertCell().append(day + ' ' + date.split(' ')[1] + ' ', span(hour, 'subval'));
       }
       tr.addEventListener('click', () => {
+        link.focus({ preventScroll: true });
         openRank(id, FORECAST_HOURS[k]);
-        one('.back').focus({ preventScroll: true });
       });
     });
     one('.rankpages>span').textContent =
       'Global  ·  ' + (offset + 1) + '–' + Math.min(offset + limit, result.length) + ' of ' + result.length;
     one('.prev').disabled = page <= 0;
     one('.next').disabled = offset + limit >= result.length;
-    one('.ranknote').textContent =
-      (source ? 'Mysto uses coastal sample points. ' : '') +
-      (mode === 2 ? 'Extended forecast · 6-hour model steps · lower confidence.' : '');
-    one('.ranknote').hidden = !one('.ranknote').textContent;
+    const stamp = mode
+      ? eastern[mode === 1 ? 0 : count].date +
+        ' – ' +
+        eastern[mode === 1 ? count - 1 : eastern.length - 1].date +
+        ' ET'
+      : eastern[hourToIndex(rankHour)].label;
+    one('.ranknote').textContent = [
+      stamp,
+      source && 'Mysto samples',
+      mode === 2 && '6-hour steps · Lower confidence',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     one('.pending').hidden = true;
     one('.rankbody').hidden = false;
+    if (selectFirst && rows.length) {
+      const [id, k] = mode ? rows[0] : [rows[0], hourToIndex(rankHour)];
+      openRank(id, FORECAST_HOURS[k]);
+    } else markRank();
   }
+  one('.ranktable tbody').addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const row = e.target.closest('tr');
+    const next = e.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling;
+    const button = next?.querySelector('button');
+    e.preventDefault();
+    if (!button) return;
+    const frame = one('.rank-scroll');
+    const bounds = frame.getBoundingClientRect();
+    const rect = next.getBoundingClientRect();
+    const top = bounds.top + one('.ranktable thead').offsetHeight;
+    if (rect.top < top) frame.scrollTop += rect.top - top;
+    if (rect.bottom > bounds.bottom) frame.scrollTop += rect.bottom - bounds.bottom;
+    button.click();
+  });
   function readings(r) {
     const [hs, period, dir, speed, from] = r;
     const wv = hs
@@ -510,7 +511,7 @@ function init(run, grid, shore, base, spots, module) {
       button.setAttribute('aria-label', d.weekday + ', ' + d.date);
       button.append(d.weekday, span(' ' + d.day, 'long'));
       button.onclick = () => {
-        const score = pumping ? null : dayScores?.[days.indexOf(d)];
+        const score = dayScores?.[days.indexOf(d)];
         onPick(score?.i ?? sameHour(series, d, visible - first));
         one('.quiet').textContent = track.getAttribute('aria-valuetext');
       };
@@ -523,7 +524,7 @@ function init(run, grid, shore, base, spots, module) {
     );
   }
   function syncPlots() {
-    if (!inspecting || !activeRows || pumping) return;
+    if (!inspecting || !activeRows) return;
     const day = mapDays.find((d) => d.first <= visible - first && d.last >= visible - first);
     const range = plotWeek ? mapDays : day;
     if (plotted !== range) {
@@ -552,16 +553,13 @@ function init(run, grid, shore, base, spots, module) {
   );
   function mapHour(i) {
     visible = clamp(i, first, end - 1);
-    if (pumping)
-      visible = clamp(Math.round(visible / 3) * 3, Math.ceil(first / 3) * 3, Math.floor((end - 1) / 3) * 3);
-    track.value = pumping ? visible - Math.ceil(first / 3) * 3 : visible - first;
+    track.value = visible - first;
     printHour(visible);
     highlight('.maptime', mapDays, visible - first);
-    if (pumping) {
-      if (!mode && visible !== rankHour) previewId = null;
-      track.setAttribute('aria-valuetext', one('time').textContent);
-      list();
-      return;
+    if (pumping && !mode && visible <= BASE_END && hourToIndex(visible) !== hourToIndex(rankHour)) {
+      rankHour = visible;
+      page = 0;
+      list(false);
     }
     const speech = spot.n + ', ' + (activeRows ? readings(activeRows[visible]) : 'Loading…');
     track.setAttribute('aria-valuetext', speech);
@@ -584,8 +582,8 @@ function init(run, grid, shore, base, spots, module) {
     waveTop = waveCeiling(week);
     dayScores = decorateDays(one('.maptime .days'), week, mapTimes, mapDays, spot, waveTop);
     plotted = null;
-    one('.map-ratings').hidden = pumping;
-    one('.trends').hidden = !inspecting || pumping;
+    one('.map-ratings').hidden = false;
+    one('.trends').hidden = !inspecting;
   }
   async function spotForecast(s) {
     const path = base.slice(0, -1);
@@ -608,28 +606,21 @@ function init(run, grid, shore, base, spots, module) {
       ]),
     );
   }
-  async function chooseSpot(s, { focus = 'nearby', inspect = true, distance, rankedRows } = {}) {
+  async function chooseSpot(s, { focus = 'nearby', inspect = true, rankedRows, rankId } = {}) {
     cancelPick();
     const id = ++pointRequest;
-    if (pumping && inspect) {
-      rankHour = visible;
-      fromRanking = true;
-      visible = previewHour ?? visible;
+    if (pumping) {
+      if (rankId != null || s !== spot) selectedRank = rankId ?? null;
+      markRank();
     }
     spot = s;
-    pumping = false;
     inspecting = inspect;
     activeRows = rankedRows || null;
     dayScores = null;
     const localIndex = local.indexOf(s);
     const localRows = bySpot[localIndex];
     one('.station h3').textContent = s.n;
-    one('.region').textContent = [
-      s.r,
-      distance >= 1 ? Math.round(distance).toLocaleString() + ' km from selection' : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    one('.region').textContent = s.r || '';
     daysAt(s);
     if (localRows && end <= localRows.length) activeRows = localRows;
     layout();
@@ -644,7 +635,8 @@ function init(run, grid, shore, base, spots, module) {
     one('.station .grade').style.color = '';
     if (activeRows) rateMap();
     mapHour(visible);
-    if (inspect && one('.toolbar').getBoundingClientRect().top < 0) one('.toolbar').scrollIntoView();
+    if (inspect && !pumping && one('.toolbar').getBoundingClientRect().top < 0)
+      one('.toolbar').scrollIntoView();
     if (activeRows) one('.quiet').textContent = track.getAttribute('aria-valuetext');
     if (localRows && activeRows === localRows) return;
     try {
@@ -653,11 +645,9 @@ function init(run, grid, shore, base, spots, module) {
       if (id !== pointRequest) return;
       if (data) activeRows = data;
       if (!activeRows) throw Error('Point forecast unavailable');
-      if (!pumping) {
-        rateMap();
-        mapHour(visible);
-        one('.quiet').textContent = track.getAttribute('aria-valuetext');
-      }
+      rateMap();
+      mapHour(visible);
+      one('.quiet').textContent = track.getAttribute('aria-valuetext');
     } catch (error) {
       if (id !== pointRequest) return;
       one('.station .winds').textContent = 'Unavailable';
@@ -668,41 +658,33 @@ function init(run, grid, shore, base, spots, module) {
     }
   }
   function layout() {
-    const open = inspecting && !pumping;
-    one('.workspace').classList.toggle('inspecting', open || pumping);
+    one('.workspace').classList.toggle('inspecting', inspecting || pumping);
     one('.workspace').classList.toggle('ranking', pumping);
-    one('.rank-preview').hidden = !pumping || previewId == null;
-    one('.station').hidden = pumping;
     one('.leaders').hidden = !pumping;
-    one('.maptime').hidden = pumping && mode !== 0;
-    one('.map-ratings').hidden = pumping || !activeRows;
-    one('.trends').hidden = !open || !activeRows;
-    one('.back').hidden = !open || !fromRanking;
-    one('.close').hidden = !open;
-    one('.open').hidden = open;
-    one('.window-note').hidden = pumping || end <= BASE_END + 1;
-    one('.directionnote').hidden = !open;
+    one('.map-ratings').hidden = !activeRows;
+    one('.trends').hidden = !inspecting || !activeRows;
+    one('.close').hidden = !inspecting || pumping;
+    one('.open').hidden = inspecting || pumping;
+    one('.window-note').hidden = end <= BASE_END + 1;
+    one('.directionnote').hidden = !inspecting;
     one('.directionnote').textContent =
       end > BASE_END + 1
         ? 'Extended forecast · 6-hour model steps · lower confidence'
         : 'Arrows show direction of travel';
-    all('[data-layer]').forEach((el) =>
-      el.setAttribute('aria-pressed', String(!pumping && +el.dataset.layer === layer)),
-    );
+    all('[data-layer]').forEach((el) => el.setAttribute('aria-pressed', String(+el.dataset.layer === layer)));
     one('.pumping').setAttribute('aria-pressed', String(pumping));
     syncMotion();
   }
   function openRank(id, hour) {
     const destination = rankSpot(id);
-    previewId = id;
-    previewHour = hour;
-    colorKey();
+    visible = hour;
     chooseSpot(destination, {
       focus: 'region',
+      rankId: id,
       rankedRows: hourly(FORECAST_HOURS.map((_, i) => rankBook.read(id, i))),
     });
   }
-  function rankings(returning = false) {
+  function rankings() {
     cancelPick();
     if (!isWorld) {
       const query = new URLSearchParams({ rankings: 1, hour: visible });
@@ -710,53 +692,36 @@ function init(run, grid, shore, base, spots, module) {
       location.assign('/?' + query);
       return;
     }
-    if (pumping) return;
-    previewHour = null;
-    if (returning) visible = rankHour;
-    else {
-      previewId = null;
-      page = 0;
-      if (visible > BASE_END) visible = run.hour;
+    pumping = !pumping;
+    if (pumping) {
+      rankHour = visible <= BASE_END ? visible : run.hour;
+      if (rankBook) list();
+      else getRankings();
     }
-    pumping = true;
-    daysAt(spot);
     layout();
-    sea.fit();
-    mapHour(visible);
-    getRankings();
+    resize();
   }
   function setTrack() {
     one('.ticks').replaceChildren();
     one('.maptime .days').classList.remove('rated');
-    track.max = pumping ? Math.floor((end - 1) / 3) * 3 - Math.ceil(first / 3) * 3 : mapTimes.length - 1;
-    track.step = pumping ? 3 : 1;
-    track.setAttribute('aria-label', pumping ? 'Ranking time in three-hour steps' : 'Hourly map forecast');
-    drawDays(one('.maptime .days'), mapDays, mapTimes, (i) => {
-      page = 0;
-      mapHour(first + i);
-    });
+    track.max = mapTimes.length - 1;
+    track.step = 1;
+    track.setAttribute('aria-label', 'Hourly map forecast');
+    drawDays(one('.maptime .days'), mapDays, mapTimes, (i) => mapHour(first + i));
     for (const day of mapDays.slice(1)) {
       const mark = document.createElement('i');
       mark.style.left = ((day.first - 0.5) / (mapTimes.length - 1)) * 100 + '%';
       one('.ticks').append(mark);
     }
   }
-  track.addEventListener('input', () => {
-    page = 0;
-    mapHour((pumping ? Math.ceil(first / 3) * 3 : first) + track.valueAsNumber);
-  });
+  track.addEventListener('input', () => mapHour(first + track.valueAsNumber));
   field.addEventListener('input', () => mapHour(plotStart + field.valueAsNumber));
   all('[data-layer]').forEach((b) =>
     b.addEventListener('click', () => {
       layer = +b.dataset.layer;
       colorKey();
-      if (pumping) {
-        if (previewId != null) openRank(previewId, previewHour);
-        else chooseSpot(spot, { inspect: false });
-      } else {
-        layout();
-        mapHour(visible);
-      }
+      layout();
+      mapHour(visible);
     }),
   );
   one('.motion').addEventListener('click', () => {
@@ -773,19 +738,18 @@ function init(run, grid, shore, base, spots, module) {
   });
   one('.close').addEventListener('click', () => {
     cancelPick();
-    inspecting = fromRanking = false;
+    inspecting = false;
     layout();
     sea.fit();
     one('.open').focus({ preventScroll: true });
   });
-  one('.back').addEventListener('click', () => {
-    rankings(true);
+  one('.dismiss-ranks').addEventListener('click', () => {
+    rankings();
     one('.pumping').focus({ preventScroll: true });
   });
-  one('.pumping').addEventListener('click', () => rankings(fromRanking));
+  one('.pumping').addEventListener('click', rankings);
   all('[data-source]').forEach((b) =>
     b.addEventListener('click', () => {
-      previewId = null;
       source = +b.dataset.source;
       page = 0;
       list();
@@ -793,7 +757,6 @@ function init(run, grid, shore, base, spots, module) {
   );
   all('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {
-      previewId = null;
       mode = +b.dataset.mode;
       page = 0;
       list();
@@ -826,6 +789,7 @@ function init(run, grid, shore, base, spots, module) {
   if (isWorld && params.has('rankings')) {
     const hour = Number(params.get('hour'));
     if (Number.isInteger(hour) && hour >= 0 && hour <= BASE_END) visible = hour;
+    chooseSpot(spot, { inspect: false });
     rankings();
     history.replaceState(null, '', layer ? '/?layer=waves' : '/');
   } else chooseSpot(spot, { inspect: zoomToSpot, focus: 'region' });

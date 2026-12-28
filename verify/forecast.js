@@ -104,8 +104,8 @@ async function verifyOutlook(browser) {
   await page.locator('canvas').click({position:point});
   await page.locator('.coast-pin:visible').waitFor();
   await page.locator('.trends:visible').waitFor();
-  assert.match(await station.textContent(),/^Near /);
-  assert.match(await page.locator('.region').innerText(),/40\.5\d+°N 73\.7\d+°W/);
+  assert.match(await station.textContent(),/40\.5\d+°N 73\.7\d+°W/);
+  assert.equal(await page.locator('.coast-pin:visible').textContent(), '');
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(() => [...document.querySelectorAll('.plot')].every(
     svg => svg.viewBox.baseVal.width === svg.clientWidth && svg.viewBox.baseVal.height === svg.clientHeight));
@@ -113,18 +113,33 @@ async function verifyOutlook(browser) {
   assert.ok(Math.abs(markers[0] - markers[1]) < 1, 'wave and wind cursors should align on mobile');
   await checkLayout('waves-phone');
   await page.locator('.pumping').click();
-  await page.locator('.destination').first().waitFor();
-  await page.locator('.rank-preview').waitFor();
+  const results = page.locator('.destination');
+  const list = page.locator('.rank-scroll');
+  const options = page.locator('.rankoptions');
+  await results.first().waitFor();
   await centeredMarker();
-  const currentHour=await time.getAttribute('datetime');
-  await page.locator('.rank-preview').click();
-  await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
+  const currentHour = await time.getAttribute('datetime');
+  const firstResult = await results.first().elementHandle();
+  assert.equal(await results.first().getAttribute('aria-pressed'), 'true');
+  const scrollTop = await list.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  assert.ok(scrollTop > 0);
+  await page.locator('.ranktable tbody tr').last().locator('td').last().click();
+  assert.ok(await firstResult.evaluate(el => el.isConnected));
+  assert.equal(await list.evaluate(el => el.scrollTop), scrollTop);
+  assert.equal(await station.innerText(), await results.last().evaluate(el => el.firstChild.textContent));
   assert.equal(await time.getAttribute('datetime'),currentHour);
-  await page.locator('.back').click();
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await results.nth(6).getAttribute('aria-pressed'), 'true');
+  assert.equal(await station.innerText(), await results.nth(6).evaluate(el => el.firstChild.textContent));
+  await centeredMarker();
+  await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
   for (const group of ['Known','Mysto']) {
-    await page.getByRole('button',{name:group,exact:true}).click();
+    await options.getByRole('button',{name:group,exact:true}).click();
     for (const mode of ['Selected time','This week','Next week']) {
-      await page.getByRole('button',{name:mode,exact:true}).click();
+      await options.getByRole('button',{name:mode,exact:true}).click();
       assert.equal(await page.locator('.destination').count(),8);
     }
     await checkLayout(group+'-phone');
@@ -136,6 +151,15 @@ async function verifyOutlook(browser) {
     await row.click();
     await page.locator('.global .seamap').waitFor();
     assert.equal(await station.innerText(),name);
+    assert.ok(await list.isVisible());
+    assert.equal(await row.getAttribute('aria-pressed'), 'true');
+    assert.match(await page.locator('.rankpages span').first().innerText(), /9–16/);
+    assert.equal(await options.locator('[data-source][aria-pressed=true]').innerText(),group);
+    assert.equal(await options.locator('[data-mode][aria-pressed=true]').innerText(),'Next week');
+    if (group === 'Mysto') {
+      assert.doesNotMatch(name, /^Coast$/i);
+      assert.equal(await page.locator('.port[aria-pressed=true]').textContent(), '');
+    }
     await centeredMarker();
     const shownInNY = await time.evaluate(el => {
       const fmt = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',day:'numeric',hour:'numeric',hour12:true});
@@ -152,12 +176,22 @@ async function verifyOutlook(browser) {
     await checkLayout('peak-phone');
     await page.locator('.this-week').click();
     assert.equal(await page.locator('.window-note').isVisible(),false);
-    await page.locator('.back').click();
+    assert.ok(await list.isVisible());
     await page.locator('.prev').click();
   }
   await page.setViewportSize({width:320,height:680});
   await checkLayout('small-ranking');
   await page.locator('[data-layer="0"]').click();
+  assert.ok(await list.isVisible());
+  await page.setViewportSize({width:1366,height:900});
+  await centeredMarker();
+  await checkLayout('rankings-desktop');
+  const chosen = await station.innerText();
+  await page.locator('.dismiss-ranks').click();
+  assert.equal(await list.isVisible(),false);
+  assert.equal(await station.innerText(), chosen);
+  assert.ok(await page.locator('.trends').isVisible());
+  await page.setViewportSize({width:320,height:680});
   await checkLayout('small-wind');
   assert.equal(await page.locator('.maptime .day-score').count(),7);
   await page.goto(url);
@@ -225,9 +259,8 @@ async function verifyOutlook(browser) {
   await page.locator('.world-status').waitFor({state:'hidden'});
   await page.locator('.seamap canvas').click({position:{x:366,y:355}})
   await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
-  assert.match(await station.innerText(),/^(Near |Coast$)/);
-  assert.match(await page.locator('.region').innerText(),/°[NS] .*°[EW]/);
-  assert.match(await page.locator('.region').innerText(),/km from selection/);
+  assert.match(await station.innerText(),/°[NS] .*°[EW]/);
+  assert.equal(await page.locator('.port[aria-pressed=true]').textContent(), '');
   await page.locator('.world-status').waitFor({state:'hidden'});
   await centeredMarker();
   await checkLayout('snap');

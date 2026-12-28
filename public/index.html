@@ -69,17 +69,16 @@
                     >GSHHG 2.3.7</a
                   >
                 </div>
-                <button type="button" class="rank-preview" hidden>
-                  <span><strong></strong><span class="preview-time"></span></span>
-                  <span>Forecast →</span>
-                </button>
               </div>
               <div class="leaders" hidden>
                 <div class="rankoptions">
-                  <nav aria-label="Type of spot">
-                    <button type="button" data-source="0">Known</button
-                    ><button type="button" data-source="1">Mysto</button>
-                  </nav>
+                  <div class="rank-top">
+                    <nav aria-label="Type of spot">
+                      <button type="button" data-source="0">Known</button
+                      ><button type="button" data-source="1">Mysto</button>
+                    </nav>
+                    <button type="button" class="dismiss-ranks" aria-label="Close rankings">×</button>
+                  </div>
                   <nav aria-label="Rank by">
                     <button type="button" data-mode="0">Selected time</button
                     ><button type="button" data-mode="1">This week</button
@@ -88,18 +87,20 @@
                 </div>
                 <div class="pending" role="status">Loading rankings…</div>
                 <div class="rankbody" hidden>
-                  <table class="ranktable" aria-label="Global surf rankings">
-                    <thead>
-                      <tr>
-                        <th scope="col">#</th>
-                        <th scope="col">Spot</th>
-                        <th scope="col">Waves</th>
-                        <th scope="col">Wind</th>
-                        <th class="peakhead" scope="col">Peak<span class="long"> · ET</span></th>
-                      </tr>
-                    </thead>
-                    <tbody></tbody>
-                  </table>
+                  <div class="rank-scroll">
+                    <table class="ranktable" aria-label="Global surf rankings">
+                      <thead>
+                        <tr>
+                          <th scope="col">#</th>
+                          <th scope="col">Spot</th>
+                          <th scope="col">Waves</th>
+                          <th scope="col">Wind</th>
+                          <th class="peakhead" scope="col">Peak<span class="long"> · ET</span></th>
+                        </tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
                   <div class="rankpages">
                     <span></span>
                     <nav aria-label="Ranking pages">
@@ -113,7 +114,7 @@
               <section class="dashboard" aria-label="Spot forecast">
                 <div class="window-note" hidden>
                   <span>Next week · Lower confidence</span>
-                  <button class="this-week" type="button">This week</button>
+                  <button class="this-week" type="button">Back to this week</button>
                 </div>
                 <div class="maptime">
                   <div class="ticks" aria-hidden="true"></div>
@@ -139,7 +140,6 @@
                     <span><small>Offshore waves</small><span class="waves"></span></span>
                   </div>
                   <button type="button" class="open">Forecast →</button>
-                  <button type="button" class="back" hidden>← Rankings</button>
                   <button type="button" class="close" aria-label="Close forecast" hidden>×</button>
                 </div>
                 <div class="map-ratings rating-line" hidden></div>

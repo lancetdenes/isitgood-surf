@@ -12,11 +12,12 @@ export function createCharts(container) {
     const w = charts[0].clientWidth;
     if (!w || !data.length) return;
     const left = 25,
-      end = w - 14,
+      right = 14,
+      end = w - right,
       n = data.length;
     const x = (i) => round(n === 1 ? (left + end) / 2 : left + (i * (end - left)) / (n - 1));
     field.style.left = left + 'px';
-    field.style.width = end - left + 'px';
+    field.style.width = 'calc(100% - ' + (left + right) + 'px)';
     const ticks = [];
     if (week) {
       for (const d of daysFor(times)) ticks.push({ i: Math.round((d.first + d.last) / 2), text: d.weekday });
