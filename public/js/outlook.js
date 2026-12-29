@@ -14,6 +14,10 @@ import {
   bearing,
   waveCeiling,
   waveSize,
+  windCeiling,
+  fromDirection,
+  windBearing,
+  calm,
   scales,
   ramp,
   timeline,
@@ -21,6 +25,7 @@ import {
   sameHour,
   validateGrid,
   unpack,
+  rescoreShortlist,
 } from './outlook-data.js';
 import { createField } from './outlook-field.js';
 import { createCharts } from './outlook-charts.js';
@@ -28,23 +33,22 @@ const root = document.getElementById('ny-coast');
 const one = (s) => root.querySelector(s);
 const all = (s) => Array.from(root.querySelectorAll(s));
 const stations = [
-  ['Rockaway Beach', 'Rockaway', -73.81, 40.58],
-  ['Fire Island', 'Fire Island', -73.16, 40.635],
-  ['Montauk', 'Montauk', -71.94, 41.04],
-  ['Asbury Park', 'Asbury Park', -73.99, 40.22],
+  ['Rockaway Beach', -73.81, 40.58],
+  ['Fire Island', -73.16, 40.635],
+  ['Montauk', -71.94, 41.04],
+  ['Asbury Park', -73.99, 40.22],
 ];
 
 const isWorld = !/^\/new-york\/?$/.test(location.pathname);
 const params = new URLSearchParams(location.search);
 one('.notice a').href = location.href;
 if (isWorld) {
-  one('.world-nav').hidden = false;
   one('.coastpage').classList.add('global');
   one('canvas').tabIndex = 0;
   document.title = 'World map — Is It Good?';
 } else {
-  one('.world').textContent = 'World map';
-  one('.world').href = '/';
+  one('.world').hidden = false;
+  one('.zoom').hidden = true;
   document.title = 'New York — Is It Good?';
 }
 const { DATA_BASE, MANIFEST_URL } = window.SURF_CONFIG;
@@ -120,7 +124,7 @@ start().catch((error) => {
 
 function init(run, grid, shore, base, spots, module) {
   // The local picker and the world map share the same station objects.
-  const local = stations.map(([n, label, ln, la], i) => {
+  const local = stations.map(([n, ln, la], i) => {
     const spot = spots.find((s) => s.la === la && s.ln === ln);
     if (spot) return spot;
     // Nearest seaward GSHHG samples at Fire Island and Asbury Park.
@@ -144,7 +148,8 @@ function init(run, grid, shore, base, spots, module) {
     spot = local[0],
     activeRows,
     dayScores,
-    waveTop;
+    waveTop,
+    windTop;
   let pointRequest = 0;
   let inspecting = false,
     selectedRank = null,
@@ -153,13 +158,15 @@ function init(run, grid, shore, base, spots, module) {
     plotStart = 0,
     plotted = null;
   let coastPromise;
-  async function bearingFor(s) {
-    if (Number.isFinite(s.o)) return;
-    coastPromise ??= request('data/coast-points.json').catch(() => {
+  function coastPoints() {
+    return (coastPromise ??= request('data/coast-points.json').catch(() => {
       coastPromise = null;
       return [];
-    });
-    const near = nearestSpot(await coastPromise, s.la, s.ln);
+    }));
+  }
+  async function bearingFor(s) {
+    if (Number.isFinite(s.o)) return;
+    const near = nearestSpot(await coastPoints(), s.la, s.ln);
     if (near && near.km < (spots.includes(s) ? 40 : 15)) {
       s.o = near.spot.o;
       s.bearingKm = near.km;
@@ -182,8 +189,8 @@ function init(run, grid, shore, base, spots, module) {
     visible = clamp(visible, first, end - 1);
     setTrack();
   }
-  const bySpot = stations.map((s) =>
-    hourly(grid.hours.map((_, i) => sample(grid, (s[2] - grid.west) * 4, (grid.north - s[3]) * 4, i))),
+  const bySpot = local.map(({ ln, la }) =>
+    hourly(grid.hours.map((_, i) => sample(grid, (ln - grid.west) * 4, (grid.north - la) * 4, i))),
   );
   let layer = params.get('layer') === 'waves' ? 1 : 0,
     pumping = false,
@@ -197,6 +204,16 @@ function init(run, grid, shore, base, spots, module) {
   let pickID = 0,
     fallbackShore;
   const shoreStatus = one('.shore-status');
+  // Start the shared shoreline worker on desktop pointer intent. Avoid
+  // preloading the large geometry on metered connections or touch scrolls.
+  const connection = navigator.connection;
+  if (!connection?.saveData && !['slow-2g', '2g', '3g'].includes(connection?.effectiveType)) {
+    let warmup;
+    canvas.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse') warmup = setTimeout(() => loadShore().catch(() => {}), 350);
+    });
+    canvas.addEventListener('pointerleave', () => clearTimeout(warmup));
+  }
   function cancelPick() {
     pickID++;
     shoreStatus.hidden = true;
@@ -232,9 +249,18 @@ function init(run, grid, shore, base, spots, module) {
     }
   }
   const { drawCharts, movePlots } = createCharts(one('.dashboard'));
+  const pin = one('.selection-pin');
+  function positionPin(project) {
+    pin.hidden = !inspecting;
+    if (!inspecting) return;
+    const [x, y] = project(spot.ln, spot.la);
+    pin.style.left = x + 'px';
+    pin.style.top = y + 'px';
+  }
+  initFinder(isWorld ? spots : local, chooseSpot);
   const sea = isWorld
-    ? module.createWorld(canvas, base, shore, spots, chooseSpot, pickShore, cancelPick)
-    : createField(canvas, grid, shore, layoutLabels);
+    ? module.createWorld(canvas, base, shore, positionPin, pickShore, cancelPick)
+    : createField(canvas, grid, shore, positionPin);
   one('.map-ratings').onpick = (i) => mapHour(first + i);
   if (!isWorld)
     canvas.addEventListener('click', (e) => {
@@ -269,50 +295,6 @@ function init(run, grid, shore, base, spots, module) {
     const t = eastern[i];
     return [t.weekday, t.date, t.clock];
   }
-  const locations = (isWorld ? [] : stations).map((place, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'port';
-    btn.type = 'button';
-    btn.textContent = place[1];
-    btn.setAttribute('aria-label', place[0]);
-    btn.addEventListener('click', () => {
-      chooseSpot(local[i]);
-    });
-    one('.labels').appendChild(btn);
-    return btn;
-  });
-  const coastMarker = document.createElement('button');
-  if (!isWorld) {
-    coastMarker.type = 'button';
-    coastMarker.className = 'port coast-pin';
-    coastMarker.hidden = true;
-    coastMarker.setAttribute('aria-pressed', 'true');
-    coastMarker.onclick = () => chooseSpot(spot);
-    one('.labels').append(coastMarker);
-  }
-  function layoutLabels({ left, top, scale, width, height }) {
-    coastMarker.hidden = !spot.shore;
-    if (spot.shore) {
-      coastMarker.setAttribute('aria-label', spot.n);
-      coastMarker.style.left = ((spot.ln + 75) * 1000 - left) * scale + 'px';
-      coastMarker.style.top = ((42 - spot.la) * 1318 - top) * scale + 'px';
-    }
-    locations.forEach((btn, i) => {
-      const p = stations[i];
-      const x = ((p[2] + 75) * 1000 - left) * scale;
-      const y = ((42 - p[3]) * 1318 - top) * scale;
-      const narrow = width < 450;
-      const ox = narrow ? [0, 4, 0, 4][i] : [0, 0, 0, 0][i];
-      const oy = narrow ? [-24, 21, 21, 21][i] : [-30, -34, 21, 22][i];
-      const cx = clamp(x + ox, btn.offsetWidth / 2 + 5, width - btn.offsetWidth / 2 - 5);
-      const cy = clamp(y + oy, 18, height - 18);
-      btn.style.left = cx + 'px';
-      btn.style.top = cy + 'px';
-      btn.style.setProperty('--dx', 'calc(50% + ' + (x - cx) + 'px)');
-      btn.style.setProperty('--dy', 'calc(50% + ' + (y - cy) + 'px)');
-    });
-  }
-
   function syncMotion() {
     one('.motion span').textContent = play ? 'Pause' : 'Play';
     one('.motion').setAttribute('aria-label', play ? 'Pause' : 'Play');
@@ -328,7 +310,13 @@ function init(run, grid, shore, base, spots, module) {
     const choice = pointRequest;
     pending.textContent = 'Loading rankings…';
     try {
-      rankBook = unpack(await request(base + 'rankings.json'));
+      const data = await request(base + 'rankings.json');
+      const book = unpack(data);
+      if (!data.ratingVersion) {
+        rescoreShortlist(book, 0, spots);
+        rescoreShortlist(book, 1, await coastPoints());
+      }
+      rankBook = book;
       list(choice === pointRequest);
     } catch (error) {
       console.error(error);
@@ -368,11 +356,9 @@ function init(run, grid, shore, base, spots, module) {
     ];
   }
   function rankSpot(id) {
-    const [, , la, ln] = rankBook.names[id];
+    const [, , la, ln, o] = rankBook.names[id];
     const [n, r] = labelOf(id);
-    return (
-      spots.find((s) => s.la === la && s.ln === ln && s.n === n) ?? { n, r, la, ln, pinOnly: source === 1 }
-    );
+    return spots.find((s) => s.la === la && s.ln === ln && s.n === n) ?? { n, r, la, ln, o };
   }
   // Change selection in place. Rebuilding the table here would lose the
   // scroll position and keyboard focus on every click.
@@ -417,7 +403,7 @@ function init(run, grid, shore, base, spots, module) {
       const waves = tr.insertCell(),
         wind = tr.insertCell();
       waves.append(h.toFixed(1) + ' ft ', span(period + ' s  ' + bearing(d), 'subval'));
-      wind.append(s + ' mph ', span(bearing(b), 'subval'));
+      wind.append(s + ' mph ', span(windBearing(s, b), 'subval'));
       if (mode) {
         const [day, date, hour] = when(k);
         tr.insertCell().append(day + ' ' + date.split(' ')[1] + ' ', span(hour, 'subval'));
@@ -469,9 +455,9 @@ function init(run, grid, shore, base, spots, module) {
   function readings(r) {
     const [hs, period, dir, speed, from] = r;
     const wv = hs
-      ? hs.toFixed(1) + ' ft  ·  ' + Math.round(period) + ' s  ·  ' + bearing(dir)
+      ? hs.toFixed(1) + ' ft  ·  ' + Math.round(period) + ' s  ·  ' + fromDirection(dir)
       : 'Unavailable';
-    const wd = Math.round(speed) + ' mph  ·  ' + bearing(from);
+    const wd = calm(speed) ? 'Calm' : Math.round(speed) + ' mph  ·  ' + fromDirection(from);
     for (const [key, value, detail, text] of [
       [
         '.waves',
@@ -479,7 +465,7 @@ function init(run, grid, shore, base, spots, module) {
         hs ? Math.round(period) + ' s · ' + bearing(dir) : 'Unavailable',
         wv,
       ],
-      ['.winds', Math.round(speed) + ' mph', bearing(from), wd],
+      ['.winds', Math.round(speed) + ' mph', windBearing(speed, from), wd],
     ]) {
       one('.station ' + key).replaceChildren(span(value, 'amount'), span(detail, 'detail'));
       one('.reading ' + key).textContent = text;
@@ -538,6 +524,7 @@ function init(run, grid, shore, base, spots, module) {
         plotWeek,
         visible - plotStart,
         waveTop,
+        windTop,
       );
     } else movePlots(visible - plotStart);
     field.value = visible - plotStart;
@@ -573,13 +560,14 @@ function init(run, grid, shore, base, spots, module) {
       summary(one('.map-ratings'), mapDays, dayScores, visible - first, spot, one('.grade'));
       syncPlots();
     }
-    one('.world').href = (isWorld ? '/new-york' : '/') + (layer ? '?layer=waves' : '');
+    if (!isWorld) one('.world').href = layer ? '/?layer=waves' : '/';
     const index = visible <= BASE_END ? visible / 3 : count - 1 + (visible - BASE_END) / 6;
     sea.show(index, layer);
   }
   function rateMap() {
     const week = activeRows.slice(first, end);
     waveTop = waveCeiling(week);
+    windTop = windCeiling(week);
     dayScores = decorateDays(one('.maptime .days'), week, mapTimes, mapDays, spot, waveTop);
     plotted = null;
     one('.map-ratings').hidden = false;
@@ -625,10 +613,7 @@ function init(run, grid, shore, base, spots, module) {
     if (localRows && end <= localRows.length) activeRows = localRows;
     layout();
     if (isWorld) sea.highlight(s, inspect ? focus : null);
-    else {
-      locations.forEach((el, n) => el.setAttribute('aria-pressed', String(n === localIndex)));
-      sea.fit();
-    }
+    else sea.fit();
     one('.station .winds').textContent = '…';
     one('.station .waves').textContent = '…';
     one('.station .grade').textContent = '…';
@@ -670,7 +655,7 @@ function init(run, grid, shore, base, spots, module) {
     one('.directionnote').textContent =
       end > BASE_END + 1
         ? 'Extended forecast · 6-hour model steps · lower confidence'
-        : 'Arrows show direction of travel';
+        : 'Arrows show travel · Bearings show origin';
     all('[data-layer]').forEach((el) => el.setAttribute('aria-pressed', String(+el.dataset.layer === layer)));
     one('.pumping').setAttribute('aria-pressed', String(pumping));
     syncMotion();
@@ -812,5 +797,79 @@ function init(run, grid, shore, base, spots, module) {
       play = false;
       syncMotion();
     }
+  });
+}
+
+const priority = [
+  'Rockaway Beach',
+  'Pipeline',
+  'Nazaré',
+  'Uluwatu',
+  'Jeffreys Bay',
+  'Mavericks',
+  'Bells Beach',
+  'Punta de Lobos',
+  'Chiba',
+  'Dakar',
+  'Chicama',
+  'Puerto Escondido',
+  'Raglan',
+  'Teahupoo',
+  'Hossegor',
+  'Taghazout',
+  'Tofino',
+  'Biarritz',
+];
+const normalize = (s) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+function initFinder(spots, select) {
+  const search = one('.spot-search');
+  const results = one('.matches');
+  const candidates = [...spots].sort(
+    (a, b) => (priority.indexOf(a.n) + 1 || 100) - (priority.indexOf(b.n) + 1 || 100),
+  );
+  const matches = () => {
+    const key = normalize(search.value.trim());
+    const list = key ? candidates.filter((s) => normalize(s.n + ' ' + s.r).includes(key)) : candidates;
+    results.replaceChildren();
+    for (const s of list.slice(0, 7)) {
+      const b = document.createElement('button');
+      b.textContent = s.n + ' · ' + s.r;
+      b.onclick = () => {
+        results.hidden = true;
+        search.value = '';
+        select(s, { focus: 'region' });
+      };
+      results.append(b);
+    }
+    if (!list.length) results.textContent = 'No matching spots';
+    results.hidden = false;
+  };
+  search.onfocus = search.oninput = matches;
+  one('.finder').addEventListener('keydown', (e) => {
+    const active = document.activeElement;
+    if (e.key === 'Escape') {
+      search.blur();
+      results.hidden = true;
+    }
+    if (e.key === 'Enter' && active === search) results.querySelector('button')?.click();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (active === search) results.firstElementChild?.focus();
+      else
+        (e.key === 'ArrowDown'
+          ? active.nextElementSibling
+          : active.previousElementSibling || search
+        )?.focus();
+    }
+  });
+  one('.finder').addEventListener('focusout', (e) => {
+    if (!one('.finder').contains(e.relatedTarget)) results.hidden = true;
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!one('.finder').contains(e.target)) results.hidden = true;
   });
 }

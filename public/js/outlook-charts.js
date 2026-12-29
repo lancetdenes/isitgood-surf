@@ -1,4 +1,4 @@
-import { scales, daysFor } from './outlook-data.js';
+import { scales, daysFor, calm, hue } from './outlook-data.js';
 
 // Wind and waves share an hourly cursor, axis and hit area. Only the marker
 // moves when scrubbing within the current date or week.
@@ -7,7 +7,7 @@ export function createCharts(container) {
   const field = container.querySelector('.probe');
   const round = (n) => Math.round(n * 100) / 100;
   let plots = [];
-  function drawCharts(data, times, week, cursor, waveTop) {
+  function drawCharts(data, times, week, cursor, waveTop, windTop) {
     plots = [];
     const w = charts[0].clientWidth;
     if (!w || !data.length) return;
@@ -35,12 +35,20 @@ export function createCharts(container) {
       const h = svg.clientHeight;
       const edge = h - 34;
       const values = data.map((r) => r[q ? 3 : 0]);
-      const top = q ? Math.max(20, Math.ceil(Math.max(...values) / 10) * 10) : waveTop;
+      const top = q ? windTop : waveTop;
       const levelsY = q
-        ? [top, top / 2, 0]
+        ? top % 3 === 0
+          ? [top, (top * 2) / 3, top / 3, 0]
+          : [top, top / 2, 0]
         : top === 12
           ? [12, 9, 6, 3, 0]
           : [top, (top * 2) / 3, top / 3, 0];
+      const valid = q ? values : values.filter((v) => v > 0);
+      const format = (v) => v.toFixed(q ? 0 : 1);
+      const low = format(Math.min(...valid)),
+        high = format(Math.max(...valid));
+      const range = svg.previousElementSibling.querySelector('.extent');
+      range.textContent = valid.length ? (low === high ? low : low + '–' + high) + (q ? ' mph' : ' ft') : '';
       const y = (v) => round(edge - ((edge - 10) * v) / top);
       const id = 'ink-' + q;
       const { levels, ink } = scales[q ? 0 : 1];
@@ -64,13 +72,18 @@ export function createCharts(container) {
         while (i < n && (q || values[i])) {
           path += 'L' + x(i) + ' ' + y(values[i++]);
         }
-        body += `<path d="${path}V${edge}H${x(start)}Z" fill="url(#${id})" opacity="${q ? 0.15 : 0.32}"/>
+        body += `<path d="${path}V${edge}H${x(start)}Z" fill="url(#${id})" opacity="${q ? 0.25 : 0.32}"/>
           <path d="${path}" stroke="url(#${id})" stroke-width="2.2" stroke-linejoin="round" fill="none"/>`;
       }
-      for (const { i, text } of visibleTicks) {
+      // Direction varies faster than the labels fit, especially over a week.
+      // Space arrows independently, and skip a rounded zero wind or missing sea.
+      const stride = Math.max(1, Math.ceil((24 * (n - 1)) / (end - left)));
+      for (let i = 0; i < n; i += stride) {
+        if (q ? calm(values[i]) : !values[i]) continue;
         const rot = data[i][q ? 4 : 2] + 180;
-        if (q || values[i])
-          body += `<path transform="translate(${x(i)} ${edge + 11}) rotate(${rot})" d="M0 5V-5M-3.5 -1.5L0 -5L3.5 -1.5" stroke="#48525a" stroke-width="1.4" fill="none"/>`;
+        body += `<path class="direction" transform="translate(${x(i)} ${edge + 11}) rotate(${rot})" d="M0 5V-5M-3.5 -1.5L0 -5L3.5 -1.5" stroke="${hue(values[i], !q)}" stroke-width="1.7" stroke-linecap="round" fill="none"/>`;
+      }
+      for (const { i, text } of visibleTicks) {
         body += `<text x="${x(i)}" y="${h - 3}" text-anchor="middle" font-size="11" fill="#555">${text}</text>`;
       }
       body += `<path class="hairline" stroke="#253039" d="M0 3V${edge}"/>

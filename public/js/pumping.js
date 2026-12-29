@@ -11,6 +11,7 @@
  */
 
 import { baseHours, extendedHours } from './hours.js';
+import { rateFrame } from './ratings.js';
 
 const TO_RAD = Math.PI / 180;
 const TO_DEG = 180 / Math.PI;
@@ -57,29 +58,6 @@ export function interpolateSwellMasked(grid, lon, lat, minH = 0.05) {
   return { height, direction, period };
 }
 
-// Mirrors ratings.js sD/wD/oD. Kept inline so this ESM module has no dependency
-// on the global-scoped ratings.js functions.
-function scoreSwell(h_ft, p, swDir, optimalDir) {
-  let s = 0;
-  if (h_ft >= 8) s += 4; else if (h_ft >= 5) s += 3; else if (h_ft >= 3) s += 2.2;
-  else if (h_ft >= 2) s += 1.5; else if (h_ft >= 1) s += 0.7;
-  if (p >= 14) s += 3; else if (p >= 11) s += 2.2; else if (p >= 9) s += 1.5;
-  else if (p >= 7) s += 0.8; else s += 0.3;
-  const diff = Math.abs(((swDir - optimalDir + 540) % 360) - 180);
-  if (diff <= 20) s += 3; else if (diff <= 40) s += 2.2; else if (diff <= 60) s += 1.5;
-  else if (diff <= 90) s += 0.8; else s += 0.2;
-  return s;
-}
-
-function scoreWind(mph, windDir, offshoreDir) {
-  const d = Math.abs(((windDir - offshoreDir + 540) % 360) - 180);
-  const off = d <= 45, side = d > 45 && d < 135;
-  if (mph < 3) return 10;
-  if (off) return mph <= 10 ? 9 : mph <= 15 ? 7 : 5;
-  if (side) return mph <= 6 ? 7 : mph <= 12 ? 4.5 : 3;
-  return mph <= 5 ? 4 : mph <= 10 ? 2.5 : mph <= 18 ? 1.5 : 0.5;
-}
-
 function scoreSpot(spot, windGrid, swellGrid) {
   // Spots whose offshoreDir couldn't be reliably determined at build time
   // are excluded from the ranking rather than rated against a sentinel.
@@ -100,21 +78,16 @@ function scoreSpot(spot, windGrid, swellGrid) {
     if (!s) return null;
     swHeightM = s[0]; swDir = s[1]; swPeriod = s[2];
   }
-  const swHeightFt = swHeightM * 3.28084;
+  const swHeightFt = swHeightM / 0.3048;
 
   const u = w[0], v = w[1];
-  const windMs = Math.sqrt(u * u + v * v);
+  const windMs = Math.hypot(u, v);
   const windMph = windMs * 2.23694;
   const windDir = (Math.atan2(-u, -v) * TO_DEG + 360) % 360;
 
-  // Optimal swell approaches from opposite of offshore (waves from sea).
-  // GSHHG-built spots carry an explicit `sw` field; legacy NE-built spots
-  // derive it from offshore. Same value, but `sw` avoids the round-trip
-  // when the build pipeline computed it directly from coast bearing.
-  const optimalSwell = spot.sw != null ? spot.sw : (spot.o + 180) % 360;
-  const sw = scoreSwell(swHeightFt, swPeriod, swDir, optimalSwell);
-  const wi = scoreWind(windMph, windDir, spot.o);
-  const overall = sw * 0.6 + wi * 0.4;
+  const result = rateFrame([swHeightFt, swPeriod, swDir, windMph, windDir], spot.o);
+  if (!result) return null;
+  const overall = result.score;
   return { overall, swHeightFt, swPeriod, swDir, windMph, windDir };
 }
 

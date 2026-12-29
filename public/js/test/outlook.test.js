@@ -15,6 +15,10 @@ import {
   scales,
   waveSize,
   waveCeiling,
+  windCeiling,
+  windBearing,
+  fromDirection,
+  rescoreShortlist,
 } from '../outlook-data.js';
 
 test('Bight interpolation masks land and averages directions across north', () => {
@@ -98,8 +102,56 @@ test('inset uses absolute offshore size bands and a shared week ceiling with hea
     'Very large',
     'Very large',
   ]);
-  assert.equal(waveCeiling([[0], [2], [3.1]]), 12);
+  assert.equal(waveCeiling([[0], [2]]), 3);
+  assert.equal(waveCeiling([[0], [2], [3.1]]), 6);
+  assert.equal(waveCeiling([[5], [7.1]]), 9);
   assert.equal(waveCeiling([[2], [11.9]]), 12);
   assert.equal(waveCeiling([[2], [14.2]]), 18);
   assert.equal(waveCeiling([[26.5], [3.1]]), 30);
+});
+
+test('wind and wave axes cover still conditions and extreme peaks', () => {
+  assert.equal(windCeiling([[0, 0, 0, 0]]), 5);
+  assert.equal(windCeiling([[0, 0, 0, 6]]), 10);
+  assert.equal(windCeiling([[0, 0, 0, 17]]), 20);
+  assert.equal(windCeiling([[0, 0, 0, 42]]), 50);
+  for (let peak = 0; peak < 100; peak += 0.25) {
+    const rows = [
+      [0, 0, 0, 0],
+      [peak, 10, 88, peak, 279],
+    ];
+    assert.ok(windCeiling(rows) >= peak && waveCeiling(rows) >= peak);
+  }
+  assert.equal(windBearing(0.2, 180), 'Calm');
+  assert.equal(windBearing(10, 359.9), 'N');
+  assert.equal(fromDirection(359.9), 'from N 0°');
+  assert.equal(fromDirection(-90), 'from W 270°');
+});
+
+test('old shortlists keep the same candidates and select peaks in the right week', () => {
+  const book = {
+    names: [
+      ['A', 'US', 10, 20],
+      ['B', 'US', 30, 40],
+    ],
+    read: (id, k) => [id === 0 ? 1 : k === 6 || k === 70 ? 8 : 4, 14, 180, 5, 0],
+    rows: [
+      Array.from({ length: count + 2 }, (_, k) =>
+        k < count
+          ? [0, 1]
+          : [
+              [0, k === count ? 0 : count],
+              [1, k === count ? 0 : count],
+            ],
+      ),
+    ],
+  };
+  rescoreShortlist(book, 0, [
+    { la: 10, ln: 20, o: 0 },
+    { la: 30, ln: 40, o: 0 },
+  ]);
+  assert.deepEqual(book.rows[0][0], [1, 0]);
+  assert.deepEqual(book.rows[0][count][0], [1, 6]);
+  assert.deepEqual(book.rows[0][count + 1][0], [1, 70]);
+  assert.equal(book.names[1][4], 0);
 });

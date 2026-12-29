@@ -108,10 +108,14 @@ test('reviewed break directions accept incoming swell and offshore wind', async 
   const { readFileSync } = await import('node:fs');
   const spots = JSON.parse(readFileSync(new URL('../../data/named-spots.json', import.meta.url)));
   for (const [name, swell, wind] of [
-    ['Pipeline', 315, 125], ['Banzai Pipeline', 315, 125], ['Ehukai', 315, 125],
-    ['Rockaway Beach', 165, 340], ['Long Beach', 175, 350], ['Huntington Beach', 230, 50]
+    ['Pipeline', 315, 125],
+    ['Banzai Pipeline', 315, 125],
+    ['Ehukai', 315, 125],
+    ['Rockaway Beach', 165, 340],
+    ['Long Beach', 175, 350],
+    ['Huntington Beach', 230, 50],
   ]) {
-    const s = spots.find(p => p.n === name);
+    const s = spots.find((p) => p.n === name);
     assert.equal(s.bearingReviewed, true);
     const incoming = rateFrame([5, 12, swell, 7, wind], s.o);
     const reverse = rateFrame([5, 12, (swell + 180) % 360, 7, wind], s.o);
@@ -126,4 +130,34 @@ test('a rounded score never advertises the next grade', () => {
   assert.equal(displayScore(6.499), '6.4');
   assert.equal(displayScore(6.5), '6.5');
   assert.equal(displayScore(7.67), '7.7');
+});
+
+test('calm cannot supply missing surf and strong wind keeps changing the score', () => {
+  const rate = (height, speed, wind = 0, swell = 180) => rateFrame([height, 12, swell, speed, wind], 0).score;
+  assert.equal(rate(0.4, 0), 0);
+  assert.equal(rate(6, 0, 0, 0), 0);
+  assert.ok(rate(4, 5) > rate(4, 15));
+  assert.ok(rate(4, 15) > rate(4, 34));
+  assert.ok(rate(4, 34) > rate(4, 65));
+  assert.ok(rate(4, 9, 0) > rate(4, 9, 90));
+  assert.ok(rate(4, 9, 90) > rate(4, 9, 180));
+  assert.ok(Math.abs(rate(4, 10, 44.99) - rate(4, 10, 45.01)) < 0.01);
+  assert.ok(Math.abs(rate(4, 9.99) - rate(4, 10.01)) < 0.01);
+  assert.equal(rate(4, 10, 359), rate(4, 10, 1));
+  for (const mph of [0, 3, 5, 10, 12, 15, 25, 40, 65]) {
+    for (let angle = 0; angle < 360; angle += 5) {
+      const score = rate(38, mph, angle);
+      assert.ok(Number.isFinite(score) && score <= 10 && score >= 0);
+    }
+  }
+});
+
+test('a buffered drag preserves scale and projected location across the dateline', () => {
+  const frame = viewport(1000, 500, 179, 30, 5);
+  const buffer = viewport(1140, 600, 179, 30, 5, 1000);
+  assert.equal(frame.scale, buffer.scale);
+  const [x, y] = frame.project(-179, 31);
+  const [a, b] = buffer.project(-179, 31);
+  assert.equal(a - x, 70);
+  assert.equal(b - y, 50);
 });

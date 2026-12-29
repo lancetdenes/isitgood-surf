@@ -4,8 +4,8 @@ import { normLon180 } from './coastline-shared.js';
 const rad = Math.PI / 180;
 export const mercator = (lat) => Math.asinh(Math.tan(clamp(lat, -85.05, 85.05) * rad)) / rad;
 export const latitude = (y) => Math.atan(Math.sinh(y * rad)) / rad;
-export function viewport(width, height, lon, lat, zoom) {
-  const scale = (width * zoom) / 360;
+export function viewport(width, height, lon, lat, zoom, visibleWidth = width) {
+  const scale = (visibleWidth * zoom) / 360;
   const centerY = mercator(lat);
   return {
     width,

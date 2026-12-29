@@ -64,7 +64,7 @@ if (rankings.some(group => group.some(list => !list.length))) throw Error('Empty
 // Only ship time series for spots that appear in at least one top 100.
 // This makes every detail view available without another network request.
 const spots = [...ids.keys()];
-const names = spots.map(s => [s.n, s.r, s.la, s.ln]);
+const names = spots.map(s => [s.n, s.r, s.la, s.ln, s.o]);
 const series = spots.map(() => []);
 const compass = deg => Math.round((deg + 360) / 22.5) % 16;
 for (const hour of FORECAST_HOURS) {
@@ -91,4 +91,4 @@ function save(file, data) {
   console.log(file, json.length, 'bytes');
 }
 save('bight.json', { west, north, cols, rows, hours: core, cells });
-save('rankings.json', { hours: FORECAST_HOURS, names, rows: rankings, series });
+save('rankings.json', { ratingVersion: 2, hours: FORECAST_HOURS, names, rows: rankings, series });

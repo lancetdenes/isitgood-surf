@@ -32,7 +32,8 @@
     "r": "New York, US",
     "la": 41.04,
     "ln": -71.94,
-    "o": 78
+    "o": 78,
+    "shoreEstimate": 339
   },
   {
     "n": "Rockaway Beach",
@@ -97,7 +98,8 @@
     "r": "North Carolina, US",
     "la": 35.22,
     "ln": -75.63,
-    "o": 200
+    "o": 200,
+    "shoreEstimate": 351
   },
   {
     "n": "Wrightsville Beach",
@@ -174,7 +176,8 @@
     "r": "Florida Gulf, US",
     "la": 30.33,
     "ln": -87.14,
-    "o": 261
+    "o": 261,
+    "shoreEstimate": 351
   },
   {
     "n": "Gulf Shores",
@@ -265,7 +268,8 @@
     "r": "California, US",
     "la": 34.04,
     "ln": -118.68,
-    "o": 75
+    "o": 75,
+    "shoreEstimate": 318
   },
   {
     "n": "Manhattan Beach",
@@ -351,35 +355,40 @@
     "r": "Oahu, Hawaii",
     "la": 21.68,
     "ln": -158.04,
-    "o": 335
+    "o": 335,
+    "shoreEstimate": 136
   },
   {
     "n": "Waimea Bay",
     "r": "Oahu, Hawaii",
     "la": 21.64,
     "ln": -158.07,
-    "o": 335
+    "o": 335,
+    "shoreEstimate": 134
   },
   {
     "n": "Haleiwa",
     "r": "Oahu, Hawaii",
     "la": 21.59,
     "ln": -158.11,
-    "o": 316
+    "o": 316,
+    "shoreEstimate": 159
   },
   {
     "n": "Ala Moana",
     "r": "Oahu, Hawaii",
     "la": 21.29,
     "ln": -157.85,
-    "o": 163
+    "o": 163,
+    "shoreEstimate": 23
   },
   {
     "n": "Jaws (Peahi)",
     "r": "Maui, Hawaii",
     "la": 20.94,
     "ln": -156.22,
-    "o": 61
+    "o": 61,
+    "shoreEstimate": 255
   },
   {
     "n": "Honolua Bay",
@@ -393,7 +402,8 @@
     "r": "Maui, Hawaii",
     "la": 20.93,
     "ln": -156.36,
-    "o": 354
+    "o": 354,
+    "shoreEstimate": 144
   },
   {
     "n": "Puerto Escondido",
@@ -442,7 +452,8 @@
     "r": "Panama",
     "la": 9.34,
     "ln": -82.24,
-    "o": 210
+    "o": 210,
+    "shoreEstimate": 301
   },
   {
     "n": "Punta Mango",
@@ -477,7 +488,8 @@
     "r": "Barbados",
     "la": 13.22,
     "ln": -59.49,
-    "o": 53
+    "o": 53,
+    "shoreEstimate": 226
   },
   {
     "n": "Chicama",
@@ -533,7 +545,8 @@
     "r": "Brazil",
     "la": -27.6,
     "ln": -48.44,
-    "o": 123
+    "o": 123,
+    "shoreEstimate": 293
   },
   {
     "n": "Itacaré",
@@ -547,7 +560,8 @@
     "r": "Brazil",
     "la": -3.85,
     "ln": -32.43,
-    "o": 46
+    "o": 46,
+    "shoreEstimate": 150
   },
   {
     "n": "Mar del Plata",
@@ -568,7 +582,8 @@
     "r": "Portugal",
     "la": 39.35,
     "ln": -9.38,
-    "o": 128
+    "o": 128,
+    "shoreEstimate": 360
   },
   {
     "n": "Supertubos",
@@ -631,7 +646,8 @@
     "r": "Canary Is., Spain",
     "la": 28.13,
     "ln": -16.75,
-    "o": 227
+    "o": 227,
+    "shoreEstimate": 63
   },
   {
     "n": "Hossegor",
@@ -673,7 +689,8 @@
     "r": "Devon, UK",
     "la": 51.13,
     "ln": -4.24,
-    "o": 180
+    "o": 180,
+    "shoreEstimate": 36
   },
   {
     "n": "Thurso East",
@@ -694,7 +711,8 @@
     "r": "Ireland",
     "la": 54.47,
     "ln": -8.45,
-    "o": 360
+    "o": 360,
+    "shoreEstimate": 114
   },
   {
     "n": "Lahinch",
@@ -792,14 +810,16 @@
     "r": "Bali",
     "la": -8.81,
     "ln": 115.09,
-    "o": 182
+    "o": 182,
+    "shoreEstimate": 335
   },
   {
     "n": "Padang Padang",
     "r": "Bali",
     "la": -8.81,
     "ln": 115.1,
-    "o": 182
+    "o": 182,
+    "shoreEstimate": 335
   },
   {
     "n": "Canggu",
@@ -827,7 +847,8 @@
     "r": "Lombok",
     "la": -8.75,
     "ln": 115.83,
-    "o": 268
+    "o": 268,
+    "shoreEstimate": 52
   },
   {
     "n": "Nias",
@@ -862,7 +883,8 @@
     "r": "Indonesia",
     "la": -10.71,
     "ln": 123.1,
-    "o": 268
+    "o": 268,
+    "shoreEstimate": 135
   },
   {
     "n": "Arugam Bay",
@@ -883,14 +905,16 @@
     "r": "Mauritius",
     "la": -20.33,
     "ln": 57.37,
-    "o": 243
+    "o": 243,
+    "shoreEstimate": 153
   },
   {
     "n": "St Leu",
     "r": "Réunion",
     "la": -21.17,
     "ln": 55.29,
-    "o": 263
+    "o": 263,
+    "shoreEstimate": 101
   },
   {
     "n": "Maldives",
@@ -904,42 +928,48 @@
     "r": "Tahiti",
     "la": -17.87,
     "ln": -149.26,
-    "o": 143
+    "o": 143,
+    "shoreEstimate": 42
   },
   {
     "n": "Papara",
     "r": "Tahiti",
     "la": -17.75,
     "ln": -149.5,
-    "o": 223
+    "o": 223,
+    "shoreEstimate": 7
   },
   {
     "n": "Cloudbreak",
     "r": "Fiji",
     "la": -17.87,
     "ln": 177.19,
-    "o": 262
+    "o": 262,
+    "shoreEstimate": 11
   },
   {
     "n": "Restaurants",
     "r": "Fiji",
     "la": -17.87,
     "ln": 177.2,
-    "o": 262
+    "o": 262,
+    "shoreEstimate": 11
   },
   {
     "n": "Namotu Left",
     "r": "Fiji",
     "la": -17.88,
     "ln": 177.17,
-    "o": 262
+    "o": 262,
+    "shoreEstimate": 11
   },
   {
     "n": "P-Pass",
     "r": "Micronesia",
     "la": 6.9,
     "ln": 158.25,
-    "o": 49
+    "o": 49,
+    "shoreEstimate": 242
   },
   {
     "n": "Siargao",
@@ -960,7 +990,8 @@
     "r": "Japan",
     "la": 35.3,
     "ln": 139.48,
-    "o": 118
+    "o": 118,
+    "shoreEstimate": 351
   },
   {
     "n": "Niijima",
@@ -981,7 +1012,8 @@
     "r": "Japan",
     "la": 31.91,
     "ln": 131.42,
-    "o": 315
+    "o": 315,
+    "shoreEstimate": 224
   },
   {
     "n": "Snapper Rocks",
@@ -1065,7 +1097,8 @@
     "r": "Victoria, AU",
     "la": -38.5,
     "ln": 145.24,
-    "o": 248
+    "o": 248,
+    "shoreEstimate": 20
   },
   {
     "n": "Margaret River",
@@ -1086,7 +1119,8 @@
     "r": "Western AU",
     "la": -32,
     "ln": 115.5,
-    "o": 340
+    "o": 340,
+    "shoreEstimate": 137
   },
   {
     "n": "Cactus Beach",
@@ -1100,7 +1134,8 @@
     "r": "New Zealand",
     "la": -37.8,
     "ln": 174.82,
-    "o": 193
+    "o": 193,
+    "shoreEstimate": 80
   },
   {
     "n": "Piha",
@@ -1185,7 +1220,8 @@
     "r": "Oahu",
     "la": 21.67,
     "ln": -158.04,
-    "o": 335
+    "o": 335,
+    "shoreEstimate": 136
   },
   {
     "n": "Pohoiki",
@@ -1199,7 +1235,8 @@
     "r": "Kauai, HI",
     "la": 22.21,
     "ln": -159.5,
-    "o": 4
+    "o": 4,
+    "shoreEstimate": 130
   },
   {
     "n": "Tofino",
@@ -1339,14 +1376,16 @@
     "r": "California, US",
     "la": 36.96,
     "ln": -121.97,
-    "o": 23
+    "o": 23,
+    "shoreEstimate": 140
   },
   {
     "n": "Capitola",
     "r": "California, US",
     "la": 36.97,
     "ln": -121.95,
-    "o": 23
+    "o": 23,
+    "shoreEstimate": 140
   },
   {
     "n": "Pebble Beach",
@@ -1633,7 +1672,8 @@
     "r": "Panama",
     "la": 9.34,
     "ln": -82.24,
-    "o": 210
+    "o": 210,
+    "shoreEstimate": 301
   },
   {
     "n": "Middles",
@@ -1654,28 +1694,32 @@
     "r": "Puerto Rico",
     "la": 18.49,
     "ln": -66.62,
-    "o": 331
+    "o": 331,
+    "shoreEstimate": 180
   },
   {
     "n": "Bathsheba",
     "r": "Barbados",
     "la": 13.22,
     "ln": -59.53,
-    "o": 53
+    "o": 53,
+    "shoreEstimate": 214
   },
   {
     "n": "Duppy's",
     "r": "Barbados",
     "la": 13.2,
     "ln": -59.5,
-    "o": 53
+    "o": 53,
+    "shoreEstimate": 226
   },
   {
     "n": "Cane Garden Bay",
     "r": "British Virgin Islands",
     "la": 18.43,
     "ln": -64.64,
-    "o": 306
+    "o": 306,
+    "shoreEstimate": 193
   },
   {
     "n": "Cabarete",
@@ -1703,7 +1747,8 @@
     "r": "Puerto Rico",
     "la": 18.5,
     "ln": -67.14,
-    "o": 295
+    "o": 295,
+    "shoreEstimate": 147
   },
   {
     "n": "La Pared",
@@ -1829,7 +1874,8 @@
     "r": "Brazil",
     "la": -27.6,
     "ln": -48.43,
-    "o": 123
+    "o": 123,
+    "shoreEstimate": 293
   },
   {
     "n": "Ubatuba",
@@ -1871,7 +1917,8 @@
     "r": "Brazil",
     "la": -3.85,
     "ln": -32.45,
-    "o": 225
+    "o": 225,
+    "shoreEstimate": 14
   },
   {
     "n": "Watergate Bay",
@@ -1920,7 +1967,8 @@
     "r": "Devon, UK",
     "la": 51.17,
     "ln": -4.21,
-    "o": 186
+    "o": 186,
+    "shoreEstimate": 36
   },
   {
     "n": "Bantham",
@@ -1955,35 +2003,40 @@
     "r": "Wales, UK",
     "la": 52.82,
     "ln": -4.55,
-    "o": 199
+    "o": 199,
+    "shoreEstimate": 31
   },
   {
     "n": "Pease Bay",
     "r": "Scotland, UK",
     "la": 55.94,
     "ln": -2.31,
-    "o": 28
+    "o": 28,
+    "shoreEstimate": 174
   },
   {
     "n": "Machrihanish",
     "r": "Scotland, UK",
     "la": 55.43,
     "ln": -5.74,
-    "o": 309
+    "o": 309,
+    "shoreEstimate": 155
   },
   {
     "n": "Tiree",
     "r": "Scotland, UK",
     "la": 56.5,
     "ln": -6.87,
-    "o": 105
+    "o": 105,
+    "shoreEstimate": 5
   },
   {
     "n": "Brandon Bay",
     "r": "Ireland",
     "la": 52.27,
     "ln": -10,
-    "o": 158
+    "o": 158,
+    "shoreEstimate": 48
   },
   {
     "n": "Easkey",
@@ -2004,14 +2057,16 @@
     "r": "Ireland",
     "la": 52.68,
     "ln": -9.65,
-    "o": 90
+    "o": 90,
+    "shoreEstimate": 186
   },
   {
     "n": "Rileys",
     "r": "Ireland",
     "la": 53.5,
     "ln": -10.13,
-    "o": 90
+    "o": 90,
+    "shoreEstimate": 351
   },
   {
     "n": "Thorlakshofn",
@@ -2025,7 +2080,8 @@
     "r": "Iceland",
     "la": 63.82,
     "ln": -22.73,
-    "o": 223
+    "o": 223,
+    "shoreEstimate": 73
   },
   {
     "n": "Grindavik",
@@ -2046,7 +2102,8 @@
     "r": "Norway",
     "la": 68.19,
     "ln": 13.55,
-    "o": 298
+    "o": 298,
+    "shoreEstimate": 50
   },
   {
     "n": "Stadlandet",
@@ -2179,14 +2236,16 @@
     "r": "Lanzarote, Spain",
     "la": 29.12,
     "ln": -13.66,
-    "o": 9
+    "o": 9,
+    "shoreEstimate": 118
   },
   {
     "n": "La Santa",
     "r": "Lanzarote, Spain",
     "la": 29.12,
     "ln": -13.67,
-    "o": 313
+    "o": 313,
+    "shoreEstimate": 58
   },
   {
     "n": "El Confital",
@@ -2200,14 +2259,16 @@
     "r": "Canaries, Spain",
     "la": 28.13,
     "ln": -15.43,
-    "o": 43
+    "o": 43,
+    "shoreEstimate": 289
   },
   {
     "n": "La Izquierda",
     "r": "Fuerteventura, Spain",
     "la": 28.74,
     "ln": -14,
-    "o": 180
+    "o": 180,
+    "shoreEstimate": 84
   },
   {
     "n": "El Cotillo",
@@ -2228,14 +2289,16 @@
     "r": "Madeira, Portugal",
     "la": 32.74,
     "ln": -17.18,
-    "o": 251
+    "o": 251,
+    "shoreEstimate": 36
   },
   {
     "n": "Paul do Mar",
     "r": "Madeira, Portugal",
     "la": 32.76,
     "ln": -17.23,
-    "o": 272
+    "o": 272,
+    "shoreEstimate": 61
   },
   {
     "n": "Ponta Pequena",
@@ -2249,14 +2312,16 @@
     "r": "Azores, Portugal",
     "la": 38.55,
     "ln": -28.7,
-    "o": 183
+    "o": 183,
+    "shoreEstimate": 351
   },
   {
     "n": "Santa Barbara",
     "r": "Azores, Portugal",
     "la": 37.8,
     "ln": -25.73,
-    "o": 262
+    "o": 262,
+    "shoreEstimate": 35
   },
   {
     "n": "Banzai Italy",
@@ -2319,7 +2384,8 @@
     "r": "South Africa",
     "la": -32.31,
     "ln": 18.33,
-    "o": 90
+    "o": 90,
+    "shoreEstimate": 359
   },
   {
     "n": "Kommetjie",
@@ -2396,7 +2462,8 @@
     "r": "Mozambique",
     "la": -23.85,
     "ln": 35.55,
-    "o": 225
+    "o": 225,
+    "shoreEstimate": 355
   },
   {
     "n": "Praia do Rochas Africa",
@@ -2417,7 +2484,8 @@
     "r": "Canaries, Spain",
     "la": 29.12,
     "ln": -13.56,
-    "o": 9
+    "o": 9,
+    "shoreEstimate": 167
   },
   {
     "n": "Luanda Beach",
@@ -2459,7 +2527,8 @@
     "r": "Ghana",
     "la": 4.79,
     "ln": -1.95,
-    "o": 330
+    "o": 330,
+    "shoreEstimate": 61
   },
   {
     "n": "Ada",
@@ -2620,7 +2689,8 @@
     "r": "Taiwan",
     "la": 25.22,
     "ln": 121.64,
-    "o": 26
+    "o": 26,
+    "shoreEstimate": 231
   },
   {
     "n": "Jialeshui",
@@ -2634,7 +2704,8 @@
     "r": "Taiwan",
     "la": 25.02,
     "ln": 121.94,
-    "o": 36
+    "o": 36,
+    "shoreEstimate": 236
   },
   {
     "n": "Wushi",
@@ -2662,7 +2733,8 @@
     "r": "South Korea",
     "la": 33.25,
     "ln": 126.41,
-    "o": 235
+    "o": 235,
+    "shoreEstimate": 47
   },
   {
     "n": "My Khe",
@@ -2711,28 +2783,32 @@
     "r": "Japan",
     "la": 35.3,
     "ln": 139.47,
-    "o": 118
+    "o": 118,
+    "shoreEstimate": 250
   },
   {
     "n": "Tsujido",
     "r": "Japan",
     "la": 35.32,
     "ln": 139.44,
-    "o": 118
+    "o": 118,
+    "shoreEstimate": 6
   },
   {
     "n": "Kugenuma",
     "r": "Japan",
     "la": 35.32,
     "ln": 139.45,
-    "o": 118
+    "o": 118,
+    "shoreEstimate": 250
   },
   {
     "n": "Onjuku",
     "r": "Japan",
     "la": 35.18,
     "ln": 140.36,
-    "o": 113
+    "o": 113,
+    "shoreEstimate": 311
   },
   {
     "n": "Bingin",
@@ -2746,35 +2822,40 @@
     "r": "Bali, Indonesia",
     "la": -8.79,
     "ln": 115.12,
-    "o": 171
+    "o": 171,
+    "shoreEstimate": 360
   },
   {
     "n": "Dreamland",
     "r": "Bali, Indonesia",
     "la": -8.8,
     "ln": 115.11,
-    "o": 182
+    "o": 182,
+    "shoreEstimate": 309
   },
   {
     "n": "Balangan",
     "r": "Bali, Indonesia",
     "la": -8.8,
     "ln": 115.11,
-    "o": 182
+    "o": 182,
+    "shoreEstimate": 309
   },
   {
     "n": "Green Bowl",
     "r": "Bali, Indonesia",
     "la": -8.84,
     "ln": 115.17,
-    "o": 170
+    "o": 170,
+    "shoreEstimate": 347
   },
   {
     "n": "Medewi",
     "r": "Bali, Indonesia",
     "la": -8.42,
     "ln": 114.8,
-    "o": 75
+    "o": 75,
+    "shoreEstimate": 239
   },
   {
     "n": "Nusa Lembongan",
@@ -2816,7 +2897,8 @@
     "r": "Mentawai, Indonesia",
     "la": -2.65,
     "ln": 100.11,
-    "o": 55
+    "o": 55,
+    "shoreEstimate": 202
   },
   {
     "n": "Thunders",
@@ -2893,7 +2975,8 @@
     "r": "Java, Indonesia",
     "la": -8.73,
     "ln": 114.34,
-    "o": 109
+    "o": 109,
+    "shoreEstimate": 324
   },
   {
     "n": "Red Island",
@@ -2942,7 +3025,8 @@
     "r": "Lombok, Indonesia",
     "la": -8.89,
     "ln": 116.1,
-    "o": 30
+    "o": 30,
+    "shoreEstimate": 162
   },
   {
     "n": "Nemberala",
@@ -3047,7 +3131,8 @@
     "r": "Maldives",
     "la": 3.51,
     "ln": 73.48,
-    "o": 340
+    "o": 340,
+    "shoreEstimate": 147
   },
   {
     "n": "Weligama",
@@ -3103,14 +3188,16 @@
     "r": "Samoa",
     "la": -13.77,
     "ln": -172.25,
-    "o": 128
+    "o": 128,
+    "shoreEstimate": 244
   },
   {
     "n": "Aganoa",
     "r": "Samoa",
     "la": -13.95,
     "ln": -171.44,
-    "o": 95
+    "o": 95,
+    "shoreEstimate": 215
   },
   {
     "n": "Sa'anapu",
@@ -3124,14 +3211,16 @@
     "r": "Tonga",
     "la": -21.06,
     "ln": -175.37,
-    "o": 305
+    "o": 305,
+    "shoreEstimate": 133
   },
   {
     "n": "Lighthouse Tonga",
     "r": "Tonga",
     "la": -21.05,
     "ln": -175.37,
-    "o": 305
+    "o": 305,
+    "shoreEstimate": 133
   },
   {
     "n": "Pango Point",
@@ -3159,14 +3248,16 @@
     "r": "Cook Islands",
     "la": -21.22,
     "ln": -159.83,
-    "o": 244
+    "o": 244,
+    "shoreEstimate": 68
   },
   {
     "n": "Avana",
     "r": "Cook Islands",
     "la": -21.23,
     "ln": -159.72,
-    "o": 128
+    "o": 128,
+    "shoreEstimate": 252
   },
   {
     "n": "Pailolo",
@@ -3187,7 +3278,8 @@
     "r": "PNG",
     "la": -2.68,
     "ln": 141.3,
-    "o": 218
+    "o": 218,
+    "shoreEstimate": 86
   },
   {
     "n": "Sapinus",
@@ -3201,21 +3293,24 @@
     "r": "Tahiti",
     "la": -17.57,
     "ln": -149.62,
-    "o": 294
+    "o": 294,
+    "shoreEstimate": 31
   },
   {
     "n": "Haapiti",
     "r": "Moorea",
     "la": -17.57,
     "ln": -149.88,
-    "o": 197
+    "o": 197,
+    "shoreEstimate": 52
   },
   {
     "n": "Temae",
     "r": "Moorea",
     "la": -17.49,
     "ln": -149.76,
-    "o": 62
+    "o": 62,
+    "shoreEstimate": 215
   },
   {
     "n": "Tuamotu Rangiroa",
@@ -3243,21 +3338,24 @@
     "r": "Oahu",
     "la": 21.67,
     "ln": -158.06,
-    "o": 335
+    "o": 335,
+    "shoreEstimate": 136
   },
   {
     "n": "Pupukea",
     "r": "Oahu",
     "la": 21.66,
     "ln": -158.03,
-    "o": 335
+    "o": 335,
+    "shoreEstimate": 136
   },
   {
     "n": "Velzyland",
     "r": "Oahu",
     "la": 21.7,
     "ln": -158.01,
-    "o": 353
+    "o": 353,
+    "shoreEstimate": 164
   },
   {
     "n": "Ehukai",
@@ -3272,70 +3370,80 @@
     "r": "Oahu",
     "la": 21.62,
     "ln": -158.1,
-    "o": 316
+    "o": 316,
+    "shoreEstimate": 134
   },
   {
     "n": "Laniakea",
     "r": "Oahu",
     "la": 21.61,
     "ln": -158.1,
-    "o": 316
+    "o": 316,
+    "shoreEstimate": 134
   },
   {
     "n": "Makaha",
     "r": "Oahu",
     "la": 21.48,
     "ln": -158.22,
-    "o": 283
+    "o": 283,
+    "shoreEstimate": 66
   },
   {
     "n": "Tracks Oahu",
     "r": "Oahu",
     "la": 21.31,
     "ln": -158.12,
-    "o": 225
+    "o": 225,
+    "shoreEstimate": 68
   },
   {
     "n": "Diamond Head",
     "r": "Oahu",
     "la": 21.26,
     "ln": -157.8,
-    "o": 149
+    "o": 149,
+    "shoreEstimate": 351
   },
   {
     "n": "Point Panic",
     "r": "Oahu",
     "la": 21.28,
     "ln": -157.87,
-    "o": 163
+    "o": 163,
+    "shoreEstimate": 335
   },
   {
     "n": "Kewalos",
     "r": "Oahu",
     "la": 21.28,
     "ln": -157.86,
-    "o": 163
+    "o": 163,
+    "shoreEstimate": 306
   },
   {
     "n": "Pine Trees",
     "r": "Kauai",
     "la": 22.2,
     "ln": -159.46,
-    "o": 26
+    "o": 26,
+    "shoreEstimate": 212
   },
   {
     "n": "Ha'ena",
     "r": "Kauai",
     "la": 22.22,
     "ln": -159.58,
-    "o": 337
+    "o": 337,
+    "shoreEstimate": 190
   },
   {
     "n": "Kealia",
     "r": "Kauai",
     "la": 22.1,
     "ln": -159.3,
-    "o": 82
+    "o": 82,
+    "shoreEstimate": 328
   },
   {
     "n": "Honoli'i",
@@ -3356,7 +3464,8 @@
     "r": "Maui",
     "la": 20.89,
     "ln": -156.46,
-    "o": 307
+    "o": 307,
+    "shoreEstimate": 178
   },
   {
     "n": "Yallingup",
@@ -3587,7 +3696,8 @@
     "r": "Tasmania, AU",
     "la": -43.22,
     "ln": 147.85,
-    "o": 140
+    "o": 140,
+    "shoreEstimate": 340
   },
   {
     "n": "Pedra Branca",
@@ -3615,7 +3725,8 @@
     "r": "New Zealand",
     "la": -37.79,
     "ln": 174.83,
-    "o": 193
+    "o": 193,
+    "shoreEstimate": 80
   },
   {
     "n": "Shipwreck Bay",

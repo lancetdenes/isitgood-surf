@@ -1,4 +1,5 @@
 import { FORECAST_HOURS, baseHours } from './hours.js';
+import { rateFrame } from './ratings.js';
 export const count = baseHours().length;
 const deg = Math.PI / 180;
 export const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
@@ -38,12 +39,15 @@ export function sample(grid, gx, gy, k) {
     (Math.atan2(-u, -v) / deg + 360) % 360,
   ];
 }
-// The spot inset compares offshore heights in feet across the whole visible
-// week. Keep a 12 ft reference even on small days and extend for larger seas.
-export function waveCeiling(rows) {
-  const peak = rows.reduce((max, row) => Math.max(max, row[0] || 0), 0);
-  return Math.max(12, Math.ceil(peak / 6) * 6);
+// A zero baseline and one ceiling across every day of the week. Use
+// smaller increments for quiet weeks, leaving room for storm peaks.
+function ceiling(rows, column, step, threshold) {
+  const peak = rows.reduce((max, row) => Math.max(max, row[column] || 0), 0);
+  const increment = peak > threshold ? step * 2 : step;
+  return Math.max(step, Math.ceil(peak / increment) * increment);
 }
+export const waveCeiling = (rows) => ceiling(rows, 0, 3, 12);
+export const windCeiling = (rows) => ceiling(rows, 3, 5, 20);
 
 export function waveSize(ft) {
   if (!(ft > 0)) return '';
@@ -105,7 +109,13 @@ export function ramp(colors, levels) {
   );
 }
 const cardinals = 'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(' ');
-export const bearing = (x) => cardinals[Math.round(x / 22.5) % 16];
+export const bearing = (x) => cardinals[((Math.round(x / 22.5) % 16) + 16) % 16];
+export function fromDirection(degrees) {
+  const value = ((Math.round(degrees) % 360) + 360) % 360;
+  return 'from ' + bearing(degrees) + ' ' + value + '°';
+}
+export const calm = (mph) => mph < 0.5;
+export const windBearing = (speed, degrees) => (calm(speed) ? 'Calm' : bearing(degrees));
 
 // Keep all spot comparisons and calendar days in the map's time zone,
 // even for a visitor elsewhere or a forecast crossing a DST boundary.
@@ -206,4 +216,32 @@ export function unpack({ names, rows, series, hours }) {
     return [height / 10, period, dir * 22.5, speed, from * 22.5];
   }
   return { names, rows, read };
+}
+
+// Older immutable cycles contain only the top 100 candidates in each
+// window and compact model samples. Re-score that shortlist once. New
+// cycles are already ordered from the full grids at publication time.
+export function rescoreShortlist(book, source, locations) {
+  const byPoint = new Map(locations.map((s) => [s.la + ',' + s.ln, s.o]));
+  book.rows[source].forEach((entries, window) => {
+    const first = window < count ? window : window === count ? 0 : count;
+    const end = window < count ? first + 1 : window === count ? count : FORECAST_HOURS.length;
+    const scored = entries.map((ref) => {
+      const id = window < count ? ref : ref[0];
+      const name = book.names[id];
+      const offshore = byPoint.get(name[2] + ',' + name[3]);
+      if (!Number.isFinite(offshore)) return { ref, score: -1 };
+      name[4] = offshore;
+      let score = -1;
+      for (let i = first; i < end; i++) {
+        const current = rateFrame(book.read(id, i), offshore);
+        if (current && current.score > score) {
+          score = current.score;
+          if (window >= count) ref = [id, i];
+        }
+      }
+      return { ref, score };
+    });
+    book.rows[source][window] = scored.sort((a, b) => b.score - a.score).map((item) => item.ref);
+  });
 }

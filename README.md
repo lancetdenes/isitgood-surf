@@ -5,9 +5,10 @@
 Vercel serves the app and API. GitHub Actions transforms NOAA forecasts and
 publishes to Cloudflare R2. The public manifest selects the current cycle.
 
-The homepage opens the world map of wind and offshore waves. The old
-`/world` link still works. [New York](https://isitgood-surf.vercel.app/new-york)
-opens the regional Bight view. Both maps show hourly spot ratings and
+The world map opens without markers. Searching, tapping or opening a
+ranking shows one dot for the selected forecast. Closing it clears the dot.
+The `/world` and [New York](https://isitgood-surf.vercel.app/new-york) links
+still work for existing bookmarks. Both maps show hourly spot ratings and
 three daily summaries. A click on the map projects onto the nearest ocean
 shoreline between GSHHG vertices. The marker is an unlabeled dot. The
 forecast shows its coordinates and, when available, a nearby name.
@@ -15,9 +16,12 @@ Selecting a name or ranked row still opens that exact break. The world map
 and New York share the same detailed coastline download and segment index.
 
 The forecast stays beside the map on wider screens and below it on phones.
-Day and week plots share a cursor with the map. Both use one wave scale for
-the whole visible week, with a 12 ft minimum ceiling and 6 ft increments
-above that. Each day lists the offshore height at its best-rated local hour.
+Day and week plots share a cursor with the map. Both axes start at zero and
+use the same limits across the visible week. Quiet weeks can use 3 ft and
+5 mph ceilings. The seven day bars keep a minimum ceiling of 12 ft so a
+small day still looks small. The numbers under each day show height and
+quality at its best-rated local hour. Bearings describe where waves or wind
+come from. Arrows show travel. Calm hours have no wind arrow.
 The inset describes offshore waves as Small under 3 ft, Medium from 3 to
 under 6 ft, Large from 6 to under 12 ft and Very large from 12 ft up.
 These are display bands for offshore height. Breaking surf heights can differ.

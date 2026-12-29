@@ -29,7 +29,7 @@
               <button type="button" data-layer="0" aria-pressed="true">Wind</button>
               <button type="button" data-layer="1" aria-pressed="false">Waves</button>
               <button type="button" class="pumping" aria-pressed="false">Where it’s pumping</button>
-              <a class="world" href="/new-york">New York</a>
+              <a class="world" href="/" hidden>World map</a>
               <button type="button" class="motion" aria-label="Pause">
                 <svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" /></svg
                 ><span>Pause</span>
@@ -37,7 +37,7 @@
             </nav>
             <div class="workspace">
               <div class="atlas">
-                <div class="world-nav" hidden>
+                <div class="world-nav">
                   <div class="finder">
                     <input
                       type="search"
@@ -58,7 +58,7 @@
                   <canvas role="img" aria-label="Wind around the world"></canvas>
                   <div hidden class="shore-status" role="status"></div>
                   <div hidden class="world-status" role="status"></div>
-                  <div class="labels" role="group" aria-label="Forecast locations"></div>
+                  <span class="selection-pin" hidden aria-hidden="true"></span>
                 </div>
                 <div class="scale">
                   <div class="key">
@@ -151,7 +151,7 @@
                   </div>
                   <div class="plotset">
                     <div class="reading">
-                      <h3>Offshore waves</h3>
+                      <h3>Offshore waves <span class="extent"></span></h3>
                       <span class="waves"></span>
                     </div>
                     <svg
@@ -160,7 +160,7 @@
                       aria-label="Offshore wave height in feet and direction of travel."
                     ></svg>
                     <div class="reading">
-                      <h3>Wind</h3>
+                      <h3>Wind <span class="extent"></span></h3>
                       <span class="winds"></span>
                     </div>
                     <svg

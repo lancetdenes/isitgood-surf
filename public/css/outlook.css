@@ -224,62 +224,15 @@
   width: 100%;
   height: 100%;
 }
-#ny-coast .labels {
+#ny-coast .selection-pin {
   position: absolute;
-  inset: 0;
   pointer-events: none;
-}
-#ny-coast .port {
-  position: absolute;
-  z-index: 2;
-  pointer-events: auto;
-  min-height: 42px;
-  font-size: 14px;
-  line-height: 1.2;
-  text-align: center;
   transform: translate(-50%, -50%);
-  text-shadow:
-    0 1px 2px #fff,
-    0 -1px 2px #fff,
-    1px 0 2px #fff,
-    -1px 0 2px #fff,
-    0 0 6px white,
-    0 0 6px white;
-}
-#ny-coast .port[aria-pressed='true'] {
-  font-weight: 700;
-  font-size: 15px;
-  text-decoration: none;
-  z-index: 3;
-}
-#ny-coast .port:before {
-  content: '';
-  position: absolute;
-  inset: -3px -6px;
-  z-index: -1;
-}
-#ny-coast .port:hover {
-  text-decoration: underline;
-}
-#ny-coast .port:after {
-  content: '';
-  position: absolute;
-  left: var(--dx);
-  top: var(--dy);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #181818;
-  box-shadow: 0 0 0 1.8px #fff;
-  transform: translate(-50%, -50%);
-}
-#ny-coast .port[aria-pressed='true']:after {
   width: 9px;
   height: 9px;
-  box-shadow:
-    0 0 0 2px #fff,
-    0 0 0 3px #111;
-  background: #000;
+  border-radius: 50%;
+  background: #101415;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px #111;
 }
 #ny-coast .scale {
   display: flex;
@@ -431,10 +384,6 @@
     justify-content: space-between;
     font-size: 15px;
   }
-  #ny-coast .port,
-  #ny-coast .port[aria-pressed='true'] {
-    font-size: 13px;
-  }
   #ny-coast .maptime .days button {
     height: 41px;
   }
@@ -486,10 +435,6 @@
   #ny-coast .readout > span:last-child {
     text-align: right;
   }
-  #ny-coast .port,
-  #ny-coast .port[aria-pressed='true'] {
-    font-size: 12px;
-  }
   #ny-coast .source {
     padding-top: 12px;
   }
@@ -500,10 +445,6 @@
   }
   #ny-coast .mast time {
     font-size: 12px;
-  }
-  #ny-coast .port,
-  #ny-coast .port[aria-pressed='true'] {
-    font-size: 11.5px;
   }
 }
 #ny-coast .toolbar {
@@ -911,7 +852,7 @@ body {
 #ny-coast .toolbar .world:hover {
   text-decoration: underline;
 }
-#ny-coast .toolbar .motion {
+#ny-coast .toolbar .world:not([hidden]) + .motion {
   margin-left: 0;
 }
 #ny-coast .tools {
@@ -963,22 +904,25 @@ body {
   touch-action: none;
   cursor: crosshair;
 }
-#ny-coast .global canvas:active {
+#ny-coast .global canvas {
+  --pan-x: min(7%, 84px);
+  --pan-y: min(10%, 56px);
+  position: absolute;
+  left: calc(-1 * var(--pan-x));
+  top: calc(-1 * var(--pan-y));
+  width: calc(100% + 2 * var(--pan-x));
+  height: calc(100% + 2 * var(--pan-y));
+  cursor: grab;
+  will-change: transform;
+}
+#ny-coast .global canvas.panning {
   cursor: grabbing;
 }
-#ny-coast .global .port {
-  font-size: 13px;
-  min-height: 32px;
-  max-width: 75%;
+#ny-coast .world-status {
+  pointer-events: none;
 }
-#ny-coast .global .port[aria-pressed='true'] {
-  font-size: 14px;
-}
-#ny-coast .coast-pin {
-  --dx: 50%;
-  --dy: 50%;
-  width: 23px;
-  min-height: 23px;
+#ny-coast .world-status button {
+  pointer-events: auto;
 }
 #ny-coast .shore-status {
   left: 9px;
@@ -1099,10 +1043,6 @@ body {
   }
 }
 @container (max-width:570px) {
-  #ny-coast .global .port,
-  #ny-coast .global .port[aria-pressed='true'] {
-    font-size: 11.5px;
-  }
   #ny-coast .toolbar {
     gap: 13px;
   }
@@ -1458,7 +1398,11 @@ body {
   display: inline;
 }
 #ny-coast .inspecting .days .score-number {
-  display: none;
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: inherit;
+  margin-top: 1px;
 }
 #ny-coast .inspecting .day-score {
   font-size: 12px;
@@ -1502,7 +1446,7 @@ body {
 #ny-coast .inspecting .day-wave:before {
   content: '';
   display: block;
-  height: 32px;
+  height: 38px;
   width: 65%;
   margin: 0 auto 4px;
   background: linear-gradient(
@@ -1536,7 +1480,7 @@ body {
     font-size: 11px;
   }
   #ny-coast .inspecting .day-wave:before {
-    height: 27px;
+    height: 32px;
   }
 }
 #ny-coast .inspecting .rating-line {
@@ -1563,6 +1507,12 @@ body {
 #ny-coast .inspecting .rundown {
   padding-top: 10px;
 }
+#ny-coast .bearing-note {
+  color: #785129;
+  margin-top: 8px;
+  font-size: 12px;
+  text-align: left;
+}
 #ny-coast .inspecting .score-note {
   font-size: 11.5px;
   line-height: 1.35;
@@ -1584,12 +1534,30 @@ body {
   min-height: 33px;
 }
 #ny-coast .inspecting .plot {
-  height: 106px;
+  height: 126px;
 }
 #ny-coast .inspecting .reading h3,
 #ny-coast .inspecting .reading span {
   font-size: 14px;
   color: #333;
+}
+#ny-coast .inspecting .reading .extent {
+  margin-left: 5px;
+  color: #57646b;
+  font-size: 12px;
+  font-weight: 400;
+}
+#ny-coast .inspecting .reading {
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 440px) {
+  #ny-coast .inspecting .reading .extent {
+    display: block;
+    margin-left: 0;
+  }
+  #ny-coast .inspecting .reading span {
+    font-size: 13px;
+  }
 }
 @container (max-width: 940px) {
   #ny-coast .workspace.inspecting {

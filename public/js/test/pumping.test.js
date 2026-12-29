@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rankNow } from '../pumping.js';
+import { rateFrame } from '../ratings.js';
+import { rankNow, rankPeak } from '../pumping.js';
 
 const SPOTS = [
   { n: 'Epic', la: 0, ln: 0, o: 180 },
@@ -11,8 +12,9 @@ test('rankNow returns results sorted descending by overall score', () => {
   const wind = {
     interpolate: (lon, lat) => lat < 0.5 ? [0, 2] : [5, 5],
   };
+  // An offshore wind from the south means the exposed swell is from the north.
   const swell = {
-    interpolate: (lon, lat) => lat < 0.5 ? [3, 180, 14] : [0.2, 180, 4],
+    interpolate: (lon, lat) => lat < 0.5 ? [3, 0, 14] : [0.2, 0, 4],
   };
   const result = rankNow(SPOTS, wind, swell);
   assert.ok(result.length > 0);
@@ -63,4 +65,15 @@ test('rankNow skips spots with null offshoreDeg (o)', () => {
   const result = rankNow(spots, wind, swell);
   assert.equal(result.length, 1);
   assert.equal(result[0].spot.n, 'Good');
+});
+
+
+test('rankNow and rankPeak score exactly the same inputs as the hourly panel', async () => {
+  const wind = { interpolate: () => [0, 2] };
+  const run = h => ({wind, swell:{interpolate:()=>[h===3?2:1, 15, 14]}});
+  const {spot,score,metrics:m}=rankNow(SPOTS,wind,run(3).swell)[0];
+  assert.equal(score,rateFrame([m.swHeightFt,m.swPeriod,m.swDir,m.windMph,m.windDir],spot.o).score);
+  const [peak] = await rankPeak(SPOTS,run,[0,3,6]);
+  assert.equal(peak.peakHour,3);
+  assert.equal(peak.score,score);
 });

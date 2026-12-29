@@ -1,4 +1,60 @@
-# Surf rating review · 28 December 2026
+# Surf rating and map review
+
+## 29 December 2026
+
+The hourly forecast and ranking publisher now call `rateFrame` in
+`public/js/ratings.js`. The overall score is the weighted geometric mean of
+the 0–10 wave and wind scores, with exponents 0.6 and 0.4. This preserves
+the relative weights while giving zero incoming swell a score of zero.
+Absent data stays unrated. Speed and relative wind angle vary continuously
+between the offshore, cross-shore and onshore profiles. These profiles are
+judgment calls. Testing against independent surf observations remains open.
+
+| Test input with swell on axis | Previous | Revised |
+| --- | ---: | ---: |
+| 0.4 ft at 10 s, calm | 4.00 | 0.00 |
+| 3 ft at 10 s, 7 mph offshore | 5.91 | 5.48 |
+| 4 ft at 12 s, 5 mph offshore | 6.64 | 6.52 |
+| 4 ft at 12 s, 34 mph offshore | 5.04 | 3.94 |
+| 4 ft at 12 s, 65 mph offshore | 5.04 | 2.01 |
+| 9 ft at 9 s, 32 mph onshore | 4.59 | 2.58 |
+
+The four saved 20261228_12z forecast hours below contained 1,880 usable
+named spot samples. The 10th, 50th and 90th percentiles were 2.05, 4.16
+and 9.91 ft in offshore waves and 2.75, 8.67 and 19.76 mph in wind.
+The revised 0–10 quality scores ranged from 0 to 8.43. The 25th, 50th
+and 75th percentiles were 0.78, 3.15 and 4.70. The updated top 100 at
+each hour produced 400 matches between ranking and panel scores when
+supplied identical inputs. To repeat the score comparison, run
+`node verify/ratings.mjs <grid-directory> 009 018 027 036`.
+
+A published ranking file is immutable. For older cycles, the client reorders
+the existing top 100 for each window using rounded preview data. The next
+cycle ranks the complete set from the full grids and includes offshore
+bearings. Rankings use native forecast hours. A spot's best hour may fall
+between those samples, and exact point data can change a rounded preview.
+
+The geometry check still found differences of at least 90° at 111 of 464
+spots with a usable nearby shoreline. The inset flags these and shows
+both compass directions. No stored bearing changed. To inspect the flags,
+set `SPOT_REVIEW_FILE` to a new output JSON path when running the comparison.
+A reef and the closest shoreline may have different exposures.
+
+### Map interactions
+
+The old map rebuilt clickable spot buttons as the viewport moved. They
+could take pointer events intended for the map. The map now uses a single
+noninteractive dot, a fixed frame for pointer coordinates and a padded
+canvas that moves with the drag. Headless Chrome at 1366 × 880 and 2×
+pixel density needed two full canvas redraws during a 235 px drag with
+22 mouse moves, down from 22. Median update spacing was 17 ms versus
+34 ms. This measures local rendering in a controlled run with animation
+paused. Uncached downloads, device GPU and refresh rate affect real use.
+
+## 28 December 2026 · Previous model and comparison
+
+The rest of this document records the earlier model, its limitations
+and the original comparison with public forecasts.
 
 ## How often did the forecasts agree?
 

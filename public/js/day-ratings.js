@@ -1,7 +1,8 @@
-import { bearing, hue } from './outlook-data.js';
+import { bearing, hue, windBearing } from './outlook-data.js';
 import sun from '../vendor/suncalc/suncalc.js';
 import tzlookup from '../vendor/tz-lookup/tz.js';
-import { rateSwell, rateWind, rateOverall, overallRating } from './ratings.js';
+import { rateFrame, overallRating } from './ratings.js';
+export { rateFrame };
 
 export function localZone(spot) {
   try {
@@ -20,16 +21,6 @@ export const tones = {
   Good: '#16634b',
   Epic: '#674898',
 };
-export function rateFrame(row, offshore) {
-  if (!row || !Number.isFinite(offshore) || !row.every(Number.isFinite)) return null;
-  const [height, period, swell, speed, wind] = row;
-  if (height <= 0 || period <= 0) return null;
-  const wave = rateSwell(height, period, swell, (offshore + 180) % 360);
-  const air = rateWind(speed, wind, offshore);
-  const result = rateOverall(wave, air);
-  return { score: result.score, wind: air.desc };
-}
-
 // Dates and period boundaries are local to the selected spot. All available
 // hours count, even at night. A night peak is explicitly identified.
 export const periods = [
@@ -97,7 +88,7 @@ export function decorateDays(bar, rows, times, days, spot, waveTop) {
     const height = best?.row[0];
     const wave = textNode('span', height ? height.toFixed(1) + ' ft' : '—', 'day-wave');
     if (height) {
-      wave.style.setProperty('--wave-height', (height / waveTop) * 100 + '%');
+      wave.style.setProperty('--wave-height', (height / Math.max(12, waveTop)) * 100 + '%');
       wave.style.setProperty('--wave-color', hue(height, true));
     }
     b.querySelector('.day-wave')?.remove();
@@ -148,7 +139,7 @@ function buildDay(el, day, spot) {
     );
     b.dataset.index = h.i;
     const bar = textNode('i', '');
-    bar.style.height = Math.max(1, Math.round((h.frame?.score || 0) * 3.1)) + 'px';
+    bar.style.height = (h.frame ? Math.max(1, Math.round(h.frame.score * 4)) : 0) + 'px';
     b.append(bar);
     if (h.time.hour24 % 3 === 0 && i < day.frames.length - 1)
       b.append(textNode('span', h.time.clock.replace(' ', '').replace(/m$/, '')));
@@ -171,15 +162,27 @@ function buildDay(el, day, spot) {
           height.toFixed(1) + ' ft · ' + Math.round(period) + ' s ' + bearing(dir),
           'slot-sea',
         ),
-        textNode('span', Math.round(speed) + ' mph ' + bearing(wind), 'slot-air'),
+        textNode('span', Math.round(speed) + ' mph ' + windBearing(speed, wind), 'slot-air'),
       );
     } else b.append(textNode('strong', '—'));
     rundown.append(b);
   });
   const step = day.frames.some((h) => h.time.modelHour > 168) ? 6 : 3;
+  el.append(hours, rundown);
+  if (Number.isFinite(spot.shoreEstimate)) {
+    el.append(
+      textNode(
+        'div',
+        'Rating uncertain · Offshore wind from ' +
+          bearing(spot.o) +
+          ' assumed here, ' +
+          bearing(spot.shoreEstimate) +
+          ' at the nearest shoreline.',
+        'bearing-note',
+      ),
+    );
+  }
   el.append(
-    hours,
-    rundown,
     textNode(
       'div',
       (spot.waveKm ? 'Waves sampled ' + Math.round(spot.waveKm) + ' km away. ' : '') +

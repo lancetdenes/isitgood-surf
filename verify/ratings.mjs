@@ -24,6 +24,8 @@ for (const s of spots) {
   const c = findNearestCoastHires(s.la, s.ln, reference);
   if (s.o == null || !c || c.unreliableBearing || c.distance > 5000) continue;
   const gap = Math.abs(((s.o - c.offshoreDir + 540) % 360) - 180);
+  if (gap >= 90) s.shoreEstimate = Math.round(c.offshoreDir);
+  else delete s.shoreEstimate;
   cases.push({
     name: s.n,
     region: s.r,
@@ -41,6 +43,11 @@ console.log(
   cases.filter((c) => c.gap >= 90).length,
   'differ by 90 degrees or more',
 );
+// Write a review copy only when requested. Preserve each stored wind
+// bearing and report the conflicting estimate separately.
+if (process.env.SPOT_REVIEW_FILE) {
+  fs.writeFileSync(process.env.SPOT_REVIEW_FILE, JSON.stringify(spots, null, 2));
+}
 if (process.env.BEARING_REVIEW) {
   const csv = cases
     .filter((c) => c.gap >= 90)

@@ -3,13 +3,13 @@ import { mixConditions } from './hourly.js';
 // Project the GSHHG 2.3.7 coastline in assets/bight.path at 1000 units per
 // degree longitude and 1318 per degree latitude from 75°W, 42°N.
 import { sample, hue, clamp, tint } from './outlook-data.js';
-export function createField(canvas, grid, shore, layoutLabels, world = null) {
+export function createField(canvas, grid, shore, positionPin, world = null) {
   const deg = Math.PI / 180;
   let visible = 0,
     layer = 0;
   const ctx = canvas.getContext('2d');
   const paper = document.createElement('canvas'),
-    pen = paper.getContext('2d', { willReadFrequently: true });
+    pen = paper.getContext('2d');
   let width = 0,
     height = 0,
     scale,
@@ -54,7 +54,7 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
       pen.lineWidth = (width < 450 ? 0.72 : 0.88) / scale;
       pen.fill(shore, 'evenodd');
       pen.stroke(shore);
-      layoutLabels({ left, top, scale, width, height });
+      positionPin((ln, la) => [((ln + 75) * 1000 - left) * scale, ((42 - la) * 1318 - top) * scale]);
     }
     update();
   }
@@ -223,7 +223,7 @@ export function createField(canvas, grid, shore, layoutLabels, world = null) {
   function loop(now) {
     frameID = 0;
     if (document.hidden) return;
-    if (!moving && lines.length && now - lastTick > 32) {
+    if (!moving && !world?.moving() && lines.length && now - lastTick > 32) {
       render(Math.min(60, now - lastTick) / 1000);
       lastTick = now;
     }

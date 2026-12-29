@@ -8,37 +8,10 @@ import { createField } from './outlook-field.js';
 import { normLon180 } from './coastline-shared.js';
 import { viewport, mercator, latitude, prepareRings, packRings, drawLand, flowAt } from './world-geometry.js';
 
-const priority = [
-  'Rockaway Beach',
-  'Pipeline',
-  'Nazaré',
-  'Uluwatu',
-  'Jeffreys Bay',
-  'Mavericks',
-  'Bells Beach',
-  'Punta de Lobos',
-  'Chiba',
-  'Dakar',
-  'Chicama',
-  'Puerto Escondido',
-  'Raglan',
-  'Teahupoo',
-  'Hossegor',
-  'Taghazout',
-  'Tofino',
-  'Biarritz',
-];
-const normalize = (s) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-export function createWorld(canvas, base, overview, spots, select, pickShore, cancelPick) {
+export function createWorld(canvas, base, overview, positionPin, pickShore, cancelPick) {
   const root = canvas.closest('.atlas');
   const one = (s) => root.querySelector(s);
-  const labels = one('.labels');
-  const search = one('.spot-search');
-  const results = one('.matches');
+  const frame = one('.seamap');
   const status = one('.world-status');
   const store = new GridStore({
     concurrency: 2,
@@ -52,7 +25,7 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
     zoom = 1,
     lon = 2,
     lat = 16,
-    selected;
+    rendered;
   let data,
     mode,
     target,
@@ -67,14 +40,15 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
     scrubbing = false,
     settle,
     prefetch;
-  const candidates = [...spots].sort(
-    (a, b) => (priority.indexOf(a.n) + 1 || 100) - (priority.indexOf(b.n) + 1 || 100),
-  );
   const field = createField(canvas, null, null, null, {
     draw(pen, width, height) {
-      view = viewport(width, height, lon, lat, zoom);
-      drawLand(pen, zoom >= 10 && detail ? detail : coarse, view, dragging);
-      markSpots();
+      canvas.style.transform = '';
+      view = viewport(frame.clientWidth, frame.clientHeight, lon, lat, zoom);
+      // The canvas has a small gutter on each side. Render that extra area
+      // at the same geographic scale, without enlarging point-data requests.
+      rendered = viewport(width, height, lon, lat, zoom, view.width);
+      drawLand(pen, zoom >= 10 && detail ? detail : coarse, rendered, dragging);
+      positionPin(view.project);
       if (zoom >= 8 && !requested) loadDetail();
       if (data?.region && !data.region.covers(view)) {
         // Never repeat a regional crop across a wider viewport.
@@ -89,17 +63,19 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
       canvas.dataset.cache = region?.covers(view) ? 'week' : 'frames';
       if (!dragging) prepareWindow();
     },
-    view: () => view,
+    view: () => rendered,
     ready: () => !!data,
     moving: () => dragging || scrubbing,
     size: () => clamp(0.73 + Math.log2(zoom) * 0.055, 0.73, 1),
     flow: (x, y) => {
       // Streamlines start outside the screen. Hold the edge vector there
       // instead of wrapping a cropped grid around its own longitude seam.
-      const coord = data.region
-        ? view.unproject(clamp(x, 0, view.width), clamp(y, 0, view.height))
-        : view.unproject(x, y);
-      if (data.region) coord[0] = data.region.unwrap(coord[0]);
+      const coord = rendered.unproject(x, y);
+      if (data.region) {
+        const grid = data.grids[0];
+        coord[0] = clamp(data.region.unwrap(coord[0]), grid.lo1, grid.lo1 + (grid.nx - 1) * grid.dx);
+        coord[1] = clamp(coord[1], grid.la1 - (grid.ny - 1.00001) * grid.dy, grid.la1);
+      }
       const a = flowAt(data.grids[0], mode, ...coord);
       return data.f ? mixFlow(a, flowAt(data.grids[1], mode, ...coord), data.f, mode) : a;
     },
@@ -140,45 +116,11 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
       /* The overview stays usable on limited connections. */
     }
   }
-  function markSpots() {
-    const used = [];
-    const fragment = document.createDocumentFragment();
-    const compact = view.width < 610;
-    const limit = zoom < 1.9 ? (compact ? 6 : 14) : compact ? 10 : 22;
-    for (const spot of [selected, ...candidates]) {
-      if (!spot) continue;
-      if (used.length >= limit) break;
-      if (zoom < 2 && spot !== selected && !priority.includes(spot.n)) continue;
-      const [x, y] = view.project(spot.ln, spot.la);
-      if (x < 4 || y < 4 || x > view.width - 4 || y > view.height - 4) continue;
-      const point = spot.shore || spot.pinOnly;
-      const title = point ? '' : spot.n === 'Rockaway Beach' ? 'Rockaway' : spot.n;
-      const half = Math.min(title.length * (compact ? 3.25 : 3.7) + 8, view.width * 0.36);
-      const cx = point ? x : clamp(x, half + 2, view.width - half - 2);
-      const dy = point ? 0 : y > view.height - 35 ? -17 : 17;
-      const cy = y + dy;
-      if (used.some((r) => Math.abs(cx - r.cx) < half + r.half + 7 && Math.abs(cy - r.cy) < 45)) continue;
-      used.push({ cx, cy, half });
-      const b = document.createElement('button');
-      b.className = point ? 'port coast-pin' : 'port';
-      b.type = 'button';
-      b.setAttribute('aria-label', spot.n);
-      b.setAttribute('aria-pressed', String(spot === selected));
-      b.textContent = title;
-      b.style.left = cx + 'px';
-      b.style.top = cy + 'px';
-      b.style.setProperty('--dx', 'calc(50% + ' + (x - cx) + 'px)');
-      b.style.setProperty('--dy', 'calc(50% + ' + -dy + 'px)');
-      b.onclick = () => choose(spot);
-      fragment.append(b);
-    }
-    labels.replaceChildren(fragment);
-  }
   function go(x, y, z) {
     cancelPick();
     zoom = clamp(z, 1, 512);
     lon = normLon180(x);
-    const max = Math.max(0, 180 - (canvas.offsetHeight * 180) / (canvas.offsetWidth * zoom));
+    const max = Math.max(0, 180 - (frame.clientHeight * 180) / (frame.clientWidth * zoom));
     lat = latitude(clamp(mercator(y), -max, max));
     one('.minus').disabled = zoom <= 1;
     one('.plus').disabled = zoom >= 512;
@@ -186,21 +128,42 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
     regionRequest?.abort();
     regionRequest = null;
     dragging = true;
-    if (!redraw)
-      redraw = requestAnimationFrame(() => {
-        redraw = 0;
-        field.fit();
-      });
+    if (!redraw) redraw = requestAnimationFrame(paintView);
     clearTimeout(finish);
-    finish = setTimeout(() => {
-      dragging = false;
-      field.fit();
-    }, 90);
+    if (!pointers.size) finish = setTimeout(settleView, 100);
   }
-  function choose(spot, searchResult = false) {
-    results.hidden = true;
-    search.value = '';
-    select(spot, { focus: searchResult ? 'region' : 'nearby' });
+  function paintView() {
+    redraw = 0;
+    // Move the already painted area until the user reaches the gutter.
+    // Re-sample on zoom, when the cached patch ends, and once at rest.
+    if (
+      rendered &&
+      zoom === rendered.zoom &&
+      frame.clientWidth === view.width &&
+      frame.clientHeight === view.height
+    ) {
+      const next = viewport(view.width, view.height, lon, lat, zoom);
+      const [x, y] = next.project(rendered.lon, rendered.lat);
+      const dx = x - next.width / 2,
+        dy = y - next.height / 2;
+      if (
+        Math.abs(dx) <= (rendered.width - next.width) / 2 &&
+        Math.abs(dy) <= (rendered.height - next.height) / 2 &&
+        (!data?.region || data.region.covers(next))
+      ) {
+        view = next;
+        canvas.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+        positionPin(view.project);
+        return;
+      }
+    }
+    field.fit();
+  }
+  function settleView() {
+    cancelAnimationFrame(redraw);
+    redraw = 0;
+    dragging = false;
+    field.fit();
   }
   function jump(x, y) {
     pickShore(...view.unproject(x, y));
@@ -220,7 +183,7 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
   }
   function show(index, layer, force = false) {
     if (!force && index === target?.index && layer === target.layer) {
-      if (canvas.offsetWidth !== view?.width || canvas.offsetHeight !== view?.height) field.fit();
+      if (frame.clientWidth !== view?.width || frame.clientHeight !== view?.height) field.fit();
       return;
     }
     const low = Math.floor(index);
@@ -296,11 +259,11 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
   one('.plus').onclick = () => go(lon, lat, zoom * 2);
   one('.minus').onclick = () => go(lon, lat, zoom / 2);
   one('.reset').onclick = () => go(2, 16, 1);
-  one('.seamap').addEventListener(
+  frame.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
+      const rect = frame.getBoundingClientRect();
       zoomAt(
         e.clientX - rect.left,
         e.clientY - rect.top,
@@ -330,18 +293,24 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
   function begin() {
     start = { ...gesture(), view: viewport(view.width, view.height, lon, lat, zoom) };
   }
+  // Measure from the fixed frame, even while the canvas moves underneath.
+  function pointer(e) {
+    const rect = frame.getBoundingClientRect();
+    return [e.clientX - rect.left, e.clientY - rect.top];
+  }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    pointers.set(e.pointerId, pointer(e));
     moved = pointers.size > 1;
     begin();
   };
   canvas.onpointermove = (e) => {
     if (!pointers.has(e.pointerId)) return;
-    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    pointers.set(e.pointerId, pointer(e));
     const { x, y, distance } = gesture();
     if (!moved && Math.hypot(x - start.x, y - start.y) < 4) return;
+    if (!moved) canvas.classList.add('panning');
     moved = true;
     const [ax, ay] = start.view.unproject(start.x, start.y);
     const z = clamp(start.view.zoom * (start.distance ? distance / start.distance : 1), 1, 512);
@@ -354,56 +323,25 @@ export function createWorld(canvas, base, overview, spots, select, pickShore, ca
       (e) => {
         if (!pointers.delete(e.pointerId)) return;
         if (pointers.size) begin();
-        else if (!moved && e.type === 'pointerup') jump(e.offsetX, e.offsetY);
+        else {
+          canvas.classList.remove('panning');
+          if (dragging) {
+            clearTimeout(finish);
+            finish = setTimeout(settleView, 80);
+          }
+          if (!moved && e.type === 'pointerup') jump(...pointer(e));
+        }
       };
-  const matches = () => {
-    const key = normalize(search.value.trim());
-    const list = key ? candidates.filter((s) => normalize(s.n + ' ' + s.r).includes(key)) : candidates;
-    results.replaceChildren();
-    for (const s of list.slice(0, 7)) {
-      const b = document.createElement('button');
-      b.textContent = s.n + ' · ' + s.r;
-      b.onclick = () => choose(s, true);
-      results.append(b);
-    }
-    if (!list.length) results.textContent = 'No matching spots';
-    results.hidden = false;
-  };
-  search.onfocus = search.oninput = matches;
-  one('.finder').addEventListener('keydown', (e) => {
-    const active = document.activeElement;
-    if (e.key === 'Escape') {
-      search.blur();
-      results.hidden = true;
-    }
-    if (e.key === 'Enter' && active === search) results.querySelector('button')?.click();
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (active === search) results.firstElementChild?.focus();
-      else
-        (e.key === 'ArrowDown'
-          ? active.nextElementSibling
-          : active.previousElementSibling || search
-        )?.focus();
-    }
-  });
-  one('.finder').addEventListener('focusout', (e) => {
-    if (!one('.finder').contains(e.relatedTarget)) results.hidden = true;
-  });
-  document.addEventListener('pointerdown', (e) => {
-    if (!one('.finder').contains(e.target)) results.hidden = true;
-  });
   return {
     show,
     fit: field.fit,
     motion: field.motion,
     highlight(spot, focus) {
-      selected = spot;
       // A new region needs context even if the previous spot was fully zoomed in.
       if (focus) {
-        const level = canvas.offsetHeight > 0.62 * canvas.offsetWidth ? 48 : 32;
+        const level = frame.clientHeight > 0.62 * frame.clientWidth ? 48 : 32;
         go(spot.ln, spot.la, focus === 'region' ? level : Math.max(level, zoom));
-      } else if (view) markSpots();
+      } else if (view) positionPin(view.project);
     },
   };
 }

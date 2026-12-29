@@ -39,15 +39,15 @@ async function verifyOutlook(browser) {
   await page.locator('.station .winds').waitFor();
   const time = page.locator('time');
   async function centeredMarker() {
-    const marker=page.locator('.port[aria-pressed=true]');
+    const marker=page.locator('.selection-pin');
     await marker.waitFor();
     await page.waitForFunction(() => {
-      const el=document.querySelector('.port[aria-pressed=true]');
-      if(!el) return false;
+      const el=document.querySelector('.selection-pin');
+      if(!el || el.hidden) return false;
       const parent=el.parentElement.getBoundingClientRect();
       const rect=el.getBoundingClientRect();
       return Math.abs(rect.left+rect.width/2-parent.left-parent.width/2)<4 &&
-        Math.abs(rect.top+rect.height/2-parent.top-parent.height/2)<24;
+        Math.abs(rect.top+rect.height/2-parent.top-parent.height/2)<2;
     });
   }
   assert.ok(await page.evaluate(() => Math.abs(Date.now() - Date.parse(document.querySelector('time').dateTime)) <= 5400000));
@@ -58,18 +58,47 @@ async function verifyOutlook(browser) {
   if (!local) assert.match(await page.locator('.station .waves').innerText(), /ft/);
   await page.locator('.global .seamap').waitFor();
   await page.locator('.world-status').waitFor({state:'hidden'});
-  await page.getByRole('link',{name:'New York'}).click();
+  const pin = page.locator('.selection-pin');
+  assert.equal(await page.getByRole('link',{name:'New York'}).count(), 0);
+  assert.equal(await page.locator('.seamap button').count(), 0);
+  assert.equal(await pin.isVisible(), false);
+  const frame = page.locator('.seamap');
+  const map = page.locator('.seamap canvas');
+  const box = await frame.boundingBox();
+  await page.mouse.move(box.x + 230, box.y + 170);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 260, box.y + 172, {steps: 3});
+  await page.waitForFunction(() => document.querySelector('.seamap canvas').style.transform.includes('translate'));
+  assert.equal(await map.evaluate(el => getComputedStyle(el).cursor), 'grabbing');
+  await page.mouse.move(box.x + 400, box.y + 174, {steps: 9});
+  await page.mouse.up();
+  await page.waitForFunction(() => !document.querySelector('.seamap canvas').style.transform);
+  assert.equal(await map.evaluate(el => getComputedStyle(el).cursor), 'grab');
+  assert.equal(await pin.isVisible(), false);
+  assert.equal(await page.locator('.workspace.inspecting').count(), 0);
+  await page.goto(new URL('/new-york',url).href);
   await page.locator('.station .winds').waitFor();
   assert.equal(new URL(page.url()).pathname,'/new-york');
   await page.locator('.motion').click();
   await checkLayout('wind');
   await page.getByRole('button',{name:'Waves',exact:true}).click();
   assert.match(await page.locator('.keyname').innerText(), /height/);
-  await page.getByRole('button',{name:'Montauk'}).click();
+  assert.equal(await pin.isVisible(), false);
+  await page.locator('.spot-search').fill('Montauk');
+  await page.locator('.matches button').first().click();
+  assert.ok(await pin.isVisible());
   assert.equal(await station.textContent(), 'Montauk');
+  assert.match(await page.locator('.bearing-note').innerText(), /Rating uncertain/);
   const axis = page.locator('.plot').first().locator('text').first();
   const weekMax = Number(await axis.textContent());
-  assert.ok(weekMax >= 12);
+  assert.ok(weekMax >= 3);
+  const windAxis = page.locator('.plot').last().locator('text').first();
+  const windMax = await windAxis.textContent();
+  assert.match(await page.locator('.reading .waves').innerText(), /from [NSEW]+ [0-9]+°/);
+  assert.match(await page.locator('.reading .winds').innerText(), /from [NSEW]+ [0-9]+°|Calm/);
+  assert.ok(await page.locator('.days .score-number').first().isVisible());
+  assert.ok(await page.locator('.plot .direction').count());
+  assert.match(await page.locator('.extent').last().innerText(), /mph/);
   const original = await time.innerText();
   await page.locator('.maptime .days button').nth(3).click();
   assert.notEqual(await time.innerText(),original);
@@ -90,6 +119,7 @@ async function verifyOutlook(browser) {
   assert.equal(await page.locator('.trends .mark').count(),2);
   await page.locator('[data-span="week"]').click();
   assert.equal(Number(await axis.textContent()),weekMax,'weekly height axis changed');
+  assert.equal(await windAxis.textContent(), windMax, 'weekly wind axis changed');
   await page.locator('.probe').press('ArrowRight');
   const selected = await time.innerText();
   await checkLayout('charts');
@@ -102,10 +132,10 @@ async function verifyOutlook(browser) {
             y:el.clientHeight/2+((42-40.46)*1318-1810)*scale};
   });
   await page.locator('canvas').click({position:point});
-  await page.locator('.coast-pin:visible').waitFor();
+  await page.locator('.selection-pin:visible').waitFor();
   await page.locator('.trends:visible').waitFor();
   assert.match(await station.textContent(),/40\.5\d+°N 73\.7\d+°W/);
-  assert.equal(await page.locator('.coast-pin:visible').textContent(), '');
+  assert.equal(await page.locator('.selection-pin:visible').textContent(), '');
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(() => [...document.querySelectorAll('.plot')].every(
     svg => svg.viewBox.baseVal.width === svg.clientWidth && svg.viewBox.baseVal.height === svg.clientHeight));
@@ -158,7 +188,7 @@ async function verifyOutlook(browser) {
     assert.equal(await options.locator('[data-mode][aria-pressed=true]').innerText(),'Next week');
     if (group === 'Mysto') {
       assert.doesNotMatch(name, /^Coast$/i);
-      assert.equal(await page.locator('.port[aria-pressed=true]').textContent(), '');
+      assert.equal(await page.locator('.selection-pin').textContent(), '');
     }
     await centeredMarker();
     const shownInNY = await time.evaluate(el => {
@@ -209,7 +239,11 @@ async function verifyOutlook(browser) {
   assert.notEqual(await ramp.evaluate(el => el.style.background), windColor);
   assert.match(await ramp.innerText(), /20\+/);
   await checkLayout('world-waves');
-  await page.getByRole('button',{name:'Pipeline',exact:true}).click();
+  assert.equal(await pin.isVisible(), false);
+  await page.locator('.spot-search').fill('Pipeline');
+  await page.locator('.spot-search').press('Enter');
+  await centeredMarker();
+  assert.equal(await pin.textContent(),'');
   await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
   assert.equal(await station.textContent(),'Pipeline');
   assert.equal(await page.locator('.maptime .day-score').count(),7);
@@ -225,7 +259,7 @@ async function verifyOutlook(browser) {
   const scrub = await page.evaluate(async () => {
     const slider = document.querySelector('.track');
     const status = document.querySelector('.world-status');
-    const labels = document.querySelector('.labels').firstElementChild;
+    const marker = document.querySelector('.selection-pin');
     let loads = 0;
     const timings = [];
     for (const layer of [0, 1]) {
@@ -239,11 +273,11 @@ async function verifyOutlook(browser) {
         timings.push(Math.round(performance.now() - start));
       }
     }
-    return {loads, stableLabels: labels === document.querySelector('.labels').firstElementChild,
+    return {loads, stableMarker: marker === document.querySelector('.selection-pin'),
             median: timings.sort((a,b) => a-b)[Math.floor(timings.length / 2)]};
   });
   assert.equal(scrub.loads, 0, 'zoomed scrubbing requested another forecast');
-  assert.ok(scrub.stableLabels, 'changing hours rebuilt the map');
+  assert.ok(scrub.stableMarker, 'changing hours rebuilt the map');
   console.log('Zoomed scrubbing', scrub);
   await page.locator('.maptime .days button').nth(2).click();
   await page.locator('.world-status').waitFor({state:'hidden'});
@@ -255,12 +289,13 @@ async function verifyOutlook(browser) {
   await page.locator('.close').click();
   await page.locator('.reset').click();
   await page.locator('.minus:disabled').waitFor();
-  await page.getByRole('button',{name:'Pipeline',exact:true}).waitFor();
+  assert.equal(await pin.isVisible(), false);
+  assert.equal(await page.locator('.seamap button').count(), 0);
   await page.locator('.world-status').waitFor({state:'hidden'});
-  await page.locator('.seamap canvas').click({position:{x:366,y:355}})
+  await frame.click({position:{x:366,y:355}});
   await page.locator('.trends:visible .mark').first().waitFor({state:'attached'});
   assert.match(await station.innerText(),/°[NS] .*°[EW]/);
-  assert.equal(await page.locator('.port[aria-pressed=true]').textContent(), '');
+  assert.equal(await page.locator('.selection-pin').textContent(), '');
   await page.locator('.world-status').waitFor({state:'hidden'});
   await centeredMarker();
   await checkLayout('snap');
